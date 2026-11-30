@@ -59,8 +59,6 @@ jobs:
       UPM_ORG_ID: ${{ secrets.UPM_ORG_ID }}
       SOURCE_REPOSITORY_TOKEN: ${{ secrets.SOURCE_REPOSITORY_TOKEN }}
       PUBLISH: ${{ github.event_name == 'repository_dispatch' || !inputs.dry_run }}
-      SOURCE_DIR: ${{ github.workspace }}/../source
-      DIST_DIR: ${{ github.workspace }}/../dist
 
     steps:
       - name: Check secrets
@@ -96,6 +94,11 @@ jobs:
             echo "ref=$ref"
             echo "expected_version=$expected_version"
           } >> "$GITHUB_OUTPUT"
+          # Outside the checkout, absolute (upload-artifact rejects paths with ..)
+          {
+            echo "SOURCE_DIR=$RUNNER_TEMP/source"
+            echo "DIST_DIR=$RUNNER_TEMP/dist"
+          } >> "$GITHUB_ENV"
 
       - name: Check out repository
         uses: actions/checkout@v4
