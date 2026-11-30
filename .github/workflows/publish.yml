@@ -16,6 +16,8 @@ name: Sign and publish
 #
 # Running it by hand (Actions > Sign and publish > Run workflow) with "dry run" set pulls the given source ref, packs,
 # signs and verifies it, and keeps the tarball as a workflow artifact, without pushing, releasing or contacting OpenUPM.
+# Without "dry run" it publishes the given ref like a dispatch; "notify OpenUPM" off skips the OpenUPM trigger, for
+# versions released before the package was registered there (OpenUPM picks them up from their releases later).
 #
 # Needs the repository secrets:
 # - UPM_SERVICE_ACCOUNT_KEY_ID, UPM_SERVICE_ACCOUNT_KEY_SECRET: a Unity service account with package signing permission
@@ -34,6 +36,10 @@ on:
         default: upm
       dry_run:
         description: "Only pack, sign and verify, don't publish"
+        type: boolean
+        default: true
+      notify_openupm:
+        description: "Trigger OpenUPM after releasing (off to backfill versions before the package is registered)"
         type: boolean
         default: true
 
@@ -213,8 +219,9 @@ jobs:
             --notes "Signed Unity package $VERSION. Install it from OpenUPM, or with **Install package from tarball...** using the attached file." \
             --prerelease="$PRERELEASE"
 
+      # OpenUPM also finds the tag on its own, the trigger only makes it happen right away and waits for the result.
       - name: Publish on OpenUPM
-        if: env.PUBLISH == 'true'
+        if: env.PUBLISH == 'true' && (github.event_name == 'repository_dispatch' || inputs.notify_openupm)
         uses: openupm/openupm-action@v1
         with:
           package: ${{ steps.version.outputs.name }}
