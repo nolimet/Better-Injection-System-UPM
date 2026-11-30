@@ -20,6 +20,7 @@ namespace BetterInjectionSystem.Data.Handles
         BindingPointer IInternalInjectionInstanceHandle.BindingPointer => _bindingPointer;
         BindType IInternalInjectionInstanceHandle.BindingType => _bindType;
         object IInternalInjectionInstanceHandle.Instance => _resolvedValue;
+        Type IInternalInjectionInstanceHandle.RequestedType => typeof(T);
         Guid IInternalInjectionHandle.Id { get; } = Guid.NewGuid();
         bool IInjectionHandle.IsExtinguished => _isDisposed;
 

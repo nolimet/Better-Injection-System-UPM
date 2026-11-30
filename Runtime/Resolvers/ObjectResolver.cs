@@ -131,8 +131,14 @@ namespace BetterInjectionSystem.Resolvers
                 List<IInjectedFieldHandle> fieldHandles = new();
                 try
                 {
-                    foreach (var (fieldInfo, ids) in bindings)
+                    foreach (var (fieldInfo, ids, throughFallback) in bindings)
                     {
+                        if (throughFallback)
+                        {
+                            fieldHandles.Add(InjectFromFallback(target, fieldInfo, internalLayerHandle.Layer));
+                            continue;
+                        }
+
                         var map = _diContainer.Maps[ids.map];
                         var bindingData = map[ids.binding];
 
@@ -160,11 +166,24 @@ namespace BetterInjectionSystem.Resolvers
             }
         }
 
+        /// <summary>Sets <paramref name="fieldInfo"/> to an instance from the fallback resolver and tracks its handle on the fallback. Called under the container lock.</summary>
+        private IInjectedFieldHandle InjectFromFallback(object target, FieldInfo fieldInfo, InjectionLayer layer)
+        {
+            var instance = _diContainer.ResolveFromFallback(layer, fieldInfo.FieldType);
+            fieldInfo.SetValue(target, instance);
+
+            var pointer = new BindingPointer(Guid.Empty, Guid.Empty, layer.Id);
+            IInjectedFieldHandle fieldHandle = new InjectedFieldHandle(pointer, fieldInfo, target, BindType.Fallback, ReleaseField);
+            _diContainer.Fallback.InjectedFieldHandles.Add(((IInternalInjectionHandle)fieldHandle).Id, fieldHandle);
+            return fieldHandle;
+        }
+
         /// <summary>
         /// Validates the target and looks up the binding of every <c>[Inject]</c> field, without creating or setting anything.
+        /// A field resolved through the fallback resolver has no binding ids, it is marked by <c>throughFallback</c> instead.
         /// Throws the <see cref="InjectionFailedException"/> naming every field that cannot be resolved.
         /// </summary>
-        private (FieldInfo field, (Guid map, Guid binding) ids)[] ResolveBindingsForObject(object target, IInjectionLayerHandle layerHandle)
+        private (FieldInfo field, (Guid map, Guid binding) ids, bool throughFallback)[] ResolveBindingsForObject(object target, IInjectionLayerHandle layerHandle)
         {
             if (!target.GetType().IsClass) throw new InvalidInjectionTargetException($"Cannot inject non-class type {target.GetType().FullName}");
             ExtinguishedHandleException.ThrowIfExtinguished(layerHandle);
@@ -190,13 +209,19 @@ namespace BetterInjectionSystem.Resolvers
 
                 //Look up the binding of every field and collect the ones that cannot be resolved
                 var exceptions = new List<ResolveFailedException>();
-                var bindings = new (FieldInfo field, (Guid map, Guid binding) ids)[typeInfo.InjectableFields.Length];
+                var bindings = new (FieldInfo field, (Guid map, Guid binding) ids, bool throughFallback)[typeInfo.InjectableFields.Length];
                 for (var i = 0; i < typeInfo.InjectableFields.Length; i++)
                 {
                     var fieldInfo = injectableFields[i];
+                    if (_diContainer.ResolvesThroughFallback(layer, fieldInfo.FieldType))
+                    {
+                        bindings[i] = (fieldInfo, default, true);
+                        continue;
+                    }
+
                     if (!layer.TryResolveBindingDataForType(fieldInfo.FieldType, out var ids)) exceptions.Add(new ResolveFailedException(fieldInfo));
 
-                    bindings[i] = (fieldInfo, ids);
+                    bindings[i] = (fieldInfo, ids, false);
                 }
 
                 //failed to resolve all the types, so we throw and say injection failed
@@ -224,9 +249,12 @@ namespace BetterInjectionSystem.Resolvers
             return exceptions;
         }
 
-        /// <summary>The type of the binding <paramref name="layer"/> resolves <paramref name="type"/> to, <c>null</c> when it has none. Called under the container lock.</summary>
+        /// <summary>
+        /// The type of the binding <paramref name="layer"/> resolves <paramref name="type"/> to, <c>null</c> when it has none.
+        /// Also <c>null</c> when it resolves through the fallback resolver, whose instances are not followed by the cycle check. Called under the container lock.
+        /// </summary>
         private Type GetBoundType(InjectionLayer layer, Type type) =>
-            layer.TryResolveBindingDataForType(type, out var ids) ? _diContainer.Maps[ids.map][ids.binding].InstanceType : null;
+            !_diContainer.ResolvesThroughFallback(layer, type) && layer.TryResolveBindingDataForType(type, out var ids) ? _diContainer.Maps[ids.map][ids.binding].InstanceType : null;
 
         private TypeInjectionInfo GetTypeInfo(Type type)
         {
@@ -270,6 +298,12 @@ namespace BetterInjectionSystem.Resolvers
 
             lock (_diContainer.SyncLock)
             {
+                if (fieldHandle.BindingType == BindType.Fallback)
+                {
+                    ReleaseFallbackField(fieldHandle, internalHandle);
+                    return;
+                }
+
                 if (!_diContainer.Maps.TryGetValue(pointer.MapId, out var mapContext)) return;
                 if (mapContext.IsDisposed) //Checking to see if the map is being disposed of. To avoid a double disposal and a very fun collection modified exception. Followed by a bleeding injection system
                 {
@@ -310,6 +344,44 @@ namespace BetterInjectionSystem.Resolvers
                     internalHandle.InternalDispose();
                 }
             }
+        }
+
+        /// <summary>
+        /// Hands the instance of a field resolved through the fallback resolver back to it and clears the field.
+        /// While the fallback resolver is being unregistered, the object handle is extinguished once all its fields are cleared, like for a released map. Called under the container lock.
+        /// </summary>
+        private void ReleaseFallbackField(IInjectedFieldHandle fieldHandle, IInternalInjectionHandle internalHandle)
+        {
+            var fallback = _diContainer.Fallback;
+            if (fallback == null || !fallback.InjectedFieldHandles.Remove(internalHandle.Id)) return;
+
+            var target = fieldHandle.Target;
+            var instance = fieldHandle.Instance;
+            try
+            {
+                if (instance != null) fallback.Resolver.Release(fieldHandle.FieldInfo.FieldType, instance);
+            }
+            finally
+            {
+                fieldHandle.FieldInfo.SetValue(target, null);
+                internalHandle.InternalDispose();
+                if (fallback.IsDisposed) ExtinguishWhenFullyReleased(target);
+            }
+        }
+
+        /// <summary>
+        /// The fallback resolver released the instance of this field itself: the field is cleared without handing the instance back,
+        /// and the object handle is extinguished once all its fields are cleared, like for a released map. Called under the container lock.
+        /// </summary>
+        internal void ForceReleaseFallbackField(IInjectedFieldHandle fieldHandle)
+        {
+            var internalHandle = (IInternalInjectionHandle)fieldHandle;
+            if (!_diContainer.Fallback.InjectedFieldHandles.Remove(internalHandle.Id)) return;
+
+            var target = fieldHandle.Target;
+            fieldHandle.FieldInfo.SetValue(target, null);
+            internalHandle.InternalDispose();
+            ExtinguishWhenFullyReleased(target);
         }
 
         /// <summary>

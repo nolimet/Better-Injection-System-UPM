@@ -25,6 +25,11 @@
         /// <summary>
         /// Works similar to <see cref="Transient"/> but keeps a specified amount of instances in a pool
         /// </summary>
-        Pooled
+        Pooled,
+
+        /// <summary>
+        /// Resolved through the registered <see cref="Interfaces.IFallbackResolver"/>, which owns the lifetime of the instance
+        /// </summary>
+        Fallback
     }
 }

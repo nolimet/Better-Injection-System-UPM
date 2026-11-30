@@ -114,7 +114,8 @@ namespace BetterInjectionSystem
                 for (var i = 0; i < instance.InjectedFields.Length; i++)
                 {
                     var fieldHandle = internalHandle.FieldHandles[i];
-                    var resolvedBinding = bindings[fieldHandle.BindingPointer.BindingId];
+                    //A field resolved through the fallback resolver has no binding
+                    var resolvedBinding = fieldHandle.BindingType == BindType.Fallback ? null : bindings[fieldHandle.BindingPointer.BindingId];
                     instance.InjectedFields[i] = new SnapshotInjectedField(fieldHandle, resolvedBinding);
                 }
 
@@ -136,7 +137,7 @@ namespace BetterInjectionSystem
         {
             FieldName = fieldHandle.FieldInfo.Name;
             FieldTypeName = fieldHandle.FieldInfo.FieldType.Name;
-            ResolvedBindingTypeName = resolvedBindData.InstanceTypeName;
+            ResolvedBindingTypeName = resolvedBindData?.InstanceTypeName ?? $"{fieldHandle.Instance?.GetType().Name ?? fieldHandle.FieldInfo.FieldType.Name} (fallback resolver)";
             ResolvedBindingPointer = fieldHandle.BindingPointer;
         }
     }

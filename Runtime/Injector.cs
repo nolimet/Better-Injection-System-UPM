@@ -123,6 +123,32 @@ namespace BetterInjectionSystem
         public static IInjectedObjectHandle DeferInjection<T>([NotNull] T target, [NotNull] IInjectionLayerHandle layer, [NotNull] Action callback, [CanBeNull] Action<Exception> onFailed = null) where T : class
             => Container.ObjectResolver.DeferInjection(target, layer, callback, onFailed);
 
+        /// <summary>
+        /// Registers the resolver the injector falls back on for types that no layer can resolve, for instance to bridge to an older injection system while migrating away from it.
+        /// Only one fallback resolver can be registered at a time.
+        /// <para>
+        /// <see cref="ResolveHandle{T}"/>, <see cref="Inject{T}"/> and <see cref="DeferInjection{T}"/> first look for a binding in the layer and its parents.
+        /// Only when there is none, <see cref="IFallbackResolver.CanResolve"/> is asked, and when it returns <c>true</c> the instance comes from <see cref="IFallbackResolver.Resolve"/>.
+        /// A type that has been resolved through the fallback resolver once keeps resolving through it, also once a layer binds it, until the fallback resolver is unregistered
+        /// or no longer resolves it. A warning is logged the first time a type is resolved through it, and the first time a layer binding of such a type is skipped.
+        /// </para>
+        /// <para>
+        /// The fallback resolver owns the instances: the injector does not cache or dispose them, it calls <see cref="IFallbackResolver.Release"/> once for every
+        /// instance it resolved, when the field or instance handle holding it is released. When the fallback resolver raises <see cref="IFallbackResolver.ForceReleased"/>,
+        /// every <c>[Inject]</c> field holding that instance is set to <c>null</c> and its instance handles are extinguished, like releasing a map does.
+        /// </para>
+        /// <para>
+        /// Registering it completes the pending <see cref="DeferInjection{T}"/> injections that only waited for types it can resolve, their callbacks are invoked before this method returns.
+        /// Disposing the returned handle, or <see cref="InjectionLayerManager.ClearRootLayer"/>, unregisters it and releases everything resolved through it.
+        /// </para>
+        /// </summary>
+        /// <param name="resolver">The fallback resolver. Cannot be null.</param>
+        /// <returns>A handle that unregisters the fallback resolver when disposed.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when <paramref name="resolver"/> is <c>null</c>.</exception>
+        /// <exception cref="InvalidOperationException">Thrown when a fallback resolver is already registered.</exception>
+        [MustUseReturnValue]
+        public static IFallbackResolverHandle RegisterFallbackResolver([NotNull] IFallbackResolver resolver) => Container.RegisterFallbackResolver(resolver);
+
         public static bool LayerContainsType<T>([NotNull] IInjectionLayerHandle layer) => Container.LayerContainsType(typeof(T), layer);
     }
 }

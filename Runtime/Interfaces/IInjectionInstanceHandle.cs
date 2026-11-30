@@ -18,6 +18,9 @@ namespace BetterInjectionSystem.Interfaces
         BindingPointer BindingPointer { get; }
         BindType BindingType { get; }
         object Instance { get; }
+
+        /// <summary>The type the handle was resolved for.</summary>
+        Type RequestedType { get; }
     }
 
     internal interface IInternalInjectedObjectHandle : IInjectedObjectHandle, IInternalInjectionHandle
@@ -108,4 +111,13 @@ namespace BetterInjectionSystem.Interfaces
     [PublicAPI]
     // ReSharper disable once PossibleInterfaceMemberAmbiguity
     public interface IInjectionLayerHandle : IInjectionHandle { }
+
+    /// <summary>
+    /// The handle of a registered <see cref="IFallbackResolver"/>. Disposing it unregisters the resolver: everything resolved through it is released
+    /// (<see cref="IFallbackResolver.Release"/> is called for each instance), the <c>[Inject]</c> fields holding those instances are set to <c>null</c>
+    /// and their instance handles are extinguished.
+    /// </summary>
+    [PublicAPI]
+    // ReSharper disable once PossibleInterfaceMemberAmbiguity
+    public interface IFallbackResolverHandle : IInjectionHandle { }
 }

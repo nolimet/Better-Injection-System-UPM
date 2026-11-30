@@ -82,17 +82,25 @@ namespace BetterInjectionSystem
         {
             lock (SyncLock)
             {
-                if (RootLayer == null) return;
+                try
+                {
+                    if (RootLayer == null) return;
 
-                InstanceResolver.Clear();
-                ObjectResolver.Clear();
-                foreach (var handle in LayerHandles.Values.ToArray()) handle.Dispose();
+                    InstanceResolver.Clear();
+                    ObjectResolver.Clear();
+                    foreach (var handle in LayerHandles.Values.ToArray()) handle.Dispose();
 
-                LayerHandles.Clear();
-                LayerHandlesByName.Clear();
+                    LayerHandles.Clear();
+                    LayerHandlesByName.Clear();
 
-                RootLayer.Dispose();
-                RootLayer = null;
+                    RootLayer.Dispose();
+                    RootLayer = null;
+                }
+                finally
+                {
+                    //Resets the whole container, so the fallback resolver is unregistered as well
+                    Fallback?.Handle.Dispose();
+                }
             }
         }
 

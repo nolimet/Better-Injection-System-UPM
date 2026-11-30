@@ -116,7 +116,7 @@ namespace BetterInjectionSystem
             }
 
             if (caughtExceptions == null)
-                ((IInternalInjectionLayerHandle)layerHandle).Layer.AddMap(bindContext, _injectedDeferredHandles);
+                ((IInternalInjectionLayerHandle)layerHandle).Layer.AddMap(bindContext, _injectedDeferredHandles, Fallback == null ? null : FallbackCanResolve);
             else if (caughtExceptions.Count == 1)
                 throw caughtExceptions[0];
             else

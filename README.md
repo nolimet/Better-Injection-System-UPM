@@ -59,6 +59,11 @@ var score = handle.GetInstance();
 Every call returns a handle. Disposing the handle undoes what the call did: an injection handle clears the injected
 fields, a map handle removes its bindings, a layer handle disposes the layer with everything in it.
 
+**How it works**: the [explainers in `Documentation/`](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Documentation~/README.md) go through the mental model behind the
+system (layers, maps, lifetimes, handles, deferred injection, the fallback resolver, Unity patterns) and the mistakes
+that come up most, written for people and AI agents new to the code. The Unity package and the Unity export ship them
+in a `Documentation~` folder, which Unity doesn't import.
+
 ## Injector features
 
 ### Layers
@@ -70,7 +75,8 @@ fields, a map handle removes its bindings, a layer handle disposes the layer wit
   type in a child layer takes precedence over the parent's.
 - **Named layers.** Pass a name to `AddLayer` and look it up later with `GetLayer(name)` or `TryGetLayer(name, out layer)`.
 - **Tear-down.** Disposing a layer disposes its children, its maps and everything injected through it.
-  `InjectionLayerManager.ClearRootLayer()` resets the whole system.
+  `InjectionLayerManager.ClearRootLayer()` resets the whole system, including unregistering the
+  [fallback resolver](#fallback-resolver).
 
 ### Maps
 - **Bindings are grouped in maps** (`IInjectionMap`). `Construct` binds the types, `Deconstruct` is called when the map
@@ -114,7 +120,8 @@ fields, a map handle removes its bindings, a layer handle disposes the layer wit
 - **A target needs at least one `[Inject]` field.** Injecting an object without any throws an
   `InvalidInjectionTargetException`, and the analyzer reports it at compile time where it can (BIS010 / BIS011).
 - **Single values.** `Injector.ResolveHandle<T>(layer)` resolves one value, `GetInstance()` returns it.
-- **`Injector.LayerContainsType<T>(layer)`** checks whether a type can be resolved from a layer.
+- **`Injector.LayerContainsType<T>(layer)`** checks whether a type can be resolved from a layer's bindings. It doesn't
+  ask the fallback resolver.
 - **All or nothing.** Every `[Inject]` field is checked before anything is resolved or set, so a field that cannot be
   resolved fails the whole injection without touching the target or creating any instances. Every field that failed is
   reported in one `InjectionFailedException`, which names the target, the layer and each missing field.
@@ -123,7 +130,7 @@ fields, a map handle removes its bindings, a layer handle disposes the layer wit
   to the type the layer binds to it, so a cycle that only exists through the bindings is found too, and the same target
   can be cyclic on one layer and fine on another that binds a different implementation.
 - **Reflection cache.** The injectable fields and the cycle check of a type are computed once and reused for every later
-  injection of that type, which makes injection 4.5 to 14 times faster (see the [benchmarks](https://github.com/nolimet/Better-Injection-System/blob/v0.1.2/Benchmark-tests/README.md)).
+  injection of that type, which makes injection 4.5 to 14 times faster (see the benchmarks).
   The part of the cycle check that goes through interface or abstract fields depends on the layer, so each layer caches
   it per type and runs it again only after a map registered or removed on the layer or one of its parents changes its
   bindings.
@@ -162,6 +169,57 @@ using var map = Injector.RegisterMap<GameMap>(root);
   invoking the new callback. `Inject` on it throws the `InjectionFailedException` naming the missing fields, and the
   deferred injection stays pending. Either on another layer throws an `AlreadyInjectedException`.
 
+### Fallback resolver
+`Injector.RegisterFallbackResolver(resolver)` registers an `IFallbackResolver` that the injector asks for types no layer
+binds. It's meant to bridge to an older injection system while migrating away from it, and can be used for any custom
+way of resolving types.
+
+```csharp
+public class LegacyBridge : IFallbackResolver
+{
+    public event Action<object> ForceReleased;               // raise when the old system drops an instance itself
+    public bool CanResolve(Type type) => OldLocator.Has(type);
+    public object Resolve(Type type) => OldLocator.Get(type);
+    public void Release(Type type, object instance) { }       // the injector no longer uses the instance
+}
+
+using var fallback = Injector.RegisterFallbackResolver(new LegacyBridge());
+```
+
+- **Bindings first.** `ResolveHandle`, `Inject` and `DeferInjection` look for a binding in the layer and its parents
+  first. Only for a type without one, `CanResolve` is asked, and when it returns `true` the instance comes from
+  `Resolve`. Without a fallback resolver nothing changes. It is asked for the requested type: the `[Inject]` field's
+  type or the type argument of `ResolveHandle<T>`.
+- **One at a time.** Registering a second fallback resolver throws an `InvalidOperationException`, dispose the handle of
+  the first one before registering another.
+- **A type stays with the fallback resolver.** Once a type has been resolved through the fallback resolver it keeps
+  resolving through it, also when a layer binds it later, so objects resolved before and after the binding don't get
+  instances from two systems. The binding is used again once the fallback resolver no longer resolves the type
+  (`CanResolve` returns `false`) or is unregistered.
+- **Warnings.** The first time a type is resolved through the fallback resolver a warning is logged
+  (`Debug.LogWarning` in Unity, the console in .NET), and again the first time a layer binding of such a type is
+  skipped, so it's visible what still has to be migrated. Re-registering a fallback resolver starts over.
+- **The fallback resolver owns its instances.** The injector doesn't cache, create or dispose them, `CanResolve` is
+  asked on every resolve. `Release(type, instance)` is called exactly once for every successful `Resolve`, when the
+  field or instance handle holding it is released, so a reference count in the fallback resolver stays correct.
+  `ResolveHandle` is lazy like any handle: `Resolve` is only called by `GetInstance`, and a handle that never got its
+  instance releases nothing.
+- **Released by the fallback resolver.** Raising `ForceReleased(instance)` makes the injector let go of the instance like
+  releasing a map does: every `[Inject]` field holding it is set to `null` (an injection handle without fields left is
+  extinguished) and every instance handle holding it is extinguished. `Release` isn't called for those.
+- **All or nothing still holds.** `CanResolve` is checked for every field before anything is resolved. When `Resolve`
+  throws, or returns `null` or an instance of the wrong type (an `InvalidFallbackInstanceException`), the target is left
+  untouched and the instances already resolved through the fallback resolver are released again. A wrong instance is
+  handed back through `Release` as well.
+- **Deferred injection.** A pending injection counts the types the fallback resolver can resolve as resolvable.
+  Registering the fallback resolver completes the pending injections that only waited for those types, and invokes their
+  callbacks before `RegisterFallbackResolver` returns (or after the map registration it was called from).
+- **Cycle check.** Types resolved through the fallback resolver are not followed by the cycle check.
+- **Unregistering.** Disposing the handle, or `ClearRootLayer()`, releases everything resolved through the fallback
+  resolver (calling `Release` for each instance), sets those fields to `null` and extinguishes their instance handles.
+- **Called under the container lock.** The fallback resolver's members must not call back into the injector.
+  `ForceReleased` may be raised from any thread, also from within `Release`.
+
 ### Handles and unwinding
 - **Everything is a handle** (`IInjectionHandle : IDisposable`), so it works with `using`.
 - **`IsExtinguished`** tells whether a handle has been disposed, using an extinguished handle throws an
@@ -185,13 +243,13 @@ using var map = Injector.RegisterMap<GameMap>(root);
 ### Errors
 Each failure has its own exception, documented on the method that throws it: `ResolveFailedException`,
 `InjectionFailedException`, `CyclicDependencyException`, `AlreadyInjectedException`, `InvalidBindingException`, `InvalidInjectionTargetException`,
-`InvalidArgumentTypeException` and `ExtinguishedHandleException`.
+`InvalidArgumentTypeException`, `InvalidFallbackInstanceException` and `ExtinguishedHandleException`.
 
 ## Analyzer features
 
 `BetterInjectionSystem.Analyzers` is a Roslyn analyzer that is shipped with the library. It reports mistakes in the
 editor and at build time, and removes compiler warnings that do not apply to injected fields. The
-[analyzer README](https://github.com/nolimet/Better-Injection-System/blob/v0.1.2/BetterInjectionSystem.Analyzers/README.md) goes through every rule in depth, with examples, the cases
+[analyzer README](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Documentation~/Analyzers.md) goes through every rule in depth, with examples, the cases
 each rule leaves to the runtime checks, and how to configure them.
 
 ### Rules
@@ -209,6 +267,8 @@ each rule leaves to the runtime checks, and how to configure them.
 | **BIS010** | Error | `Inject()` on an object that can never have `[Inject]` fields: it is created in the call, its type is `sealed`, or its type is `private` or `internal` and no derived type in the assembly declares any |
 | **BIS011** | Info | `Inject()` on a base type without `[Inject]` fields. Fine when the object is a derived type that has them (the message lists the ones found), otherwise injection throws |
 | **BIS012** | Warning | An `[Inject]` field that is not `readonly`. The injector can set readonly fields, so marking them lets the compiler reject any other write |
+| **BIS013** | Warning | A fallback resolver handle returned by `RegisterFallbackResolver()` that is discarded, so the fallback resolver can only be unregistered by clearing the root layer |
+| **BIS014** | Info | A fallback resolver handle stored in a local that is never disposed nor handed off |
 
 BIS010 and BIS011 only look at the type known at the call site, `object`, interfaces and generic type parameters are left to
 the runtime check. Types from other assemblies that use the injector are skipped too, the compiler does not load their
@@ -238,17 +298,40 @@ UnityEditor module as well. The editor project only runs inside the Unity editor
 
 ### Unity package
 The library, its analyzer, the editor tooling and the samples are also published as a standalone Unity (UPM) package
-`com.nolimet.betterinjectionsystem`. It lives on the `upm` branch, which holds nothing but the package.
+`com.nolimet.betterinjectionsystem`, signed for its Unity organization. It's published on
+[OpenUPM](https://openupm.com/packages/com.nolimet.betterinjectionsystem/) from the public repository
+[Better-Injection-System-UPM](https://github.com/nolimet/Better-Injection-System-UPM), which holds nothing but the
+package and mirrors the `upm` branch of the source repository.
 
-**Installing**: in Unity open **Window > Package Manager**, click **+ > Install package from git URL...** and enter
-`https://github.com/nolimet/Better-Injection-System.git#upm` for the latest version, or
-`https://github.com/nolimet/Better-Injection-System.git#upm/v1.2.0` for a specific one. You can also add it to
+**Installing from OpenUPM** (recommended): with the [openupm-cli](https://openupm.com/docs/getting-started-cli.html),
+run `openupm add com.nolimet.betterinjectionsystem` in the project folder. Or add the scoped registry to
+`Packages/manifest.json` yourself:
+```json
+"scopedRegistries": [
+  {
+    "name": "package.openupm.com",
+    "url": "https://package.openupm.com",
+    "scopes": ["com.nolimet.betterinjectionsystem"]
+  }
+],
+"dependencies": {
+  "com.nolimet.betterinjectionsystem": "1.2.0"
+}
+```
+The package is signed (`upm pack` with the organization's service account), so Unity 6.3 and later show it as signed
+and verify that it wasn't changed after it was packed.
+
+**Installing from git**: in Unity open **Window > Package Manager**, click **+ > Install package from git URL...** and enter
+`https://github.com/nolimet/Better-Injection-System-UPM.git` for the latest version, or
+`https://github.com/nolimet/Better-Injection-System-UPM.git#v1.2.0` for a specific one. You can also add it to
 `Packages/manifest.json` directly:
 ```json
-"com.nolimet.betterinjectionsystem": "https://github.com/nolimet/Better-Injection-System.git#upm/v1.2.0"
+"com.nolimet.betterinjectionsystem": "https://github.com/nolimet/Better-Injection-System-UPM.git#v1.2.0"
 ```
-Unity locks a branch to the commit it installed, so `#upm` only updates when you install it again. Every deployment
-run also has the package as a `.tgz` artifact, which **+ > Install package from tarball...** installs.
+Unity locks a branch to the commit it installed, so the URL without a version only updates when you install it again.
+A package installed from git isn't signed, only the tarball is. The signed `.tgz` is attached to every
+[release of the public repository](https://github.com/nolimet/Better-Injection-System-UPM/releases), and
+**+ > Install package from tarball...** installs it.
 
 **What's inside** (the layout Unity documents for packages):
 - **`Runtime/`**: the library as the assembly definition `BetterInjectionSystem`. Reference it from your own assembly
@@ -264,9 +347,10 @@ run also has the package as a `.tgz` artifact, which **+ > Install package from 
   (`BetterInjectionSystem.Samples.HelloInjection`, ...), and the samples that use the shared types of `00_Shared` get
   their own copy in their folder, so any sample can be imported, and deleted, on its own.
 - **Documentation**: the Package Manager's **Documentation** link opens this README at the version's release tag.
-  **Changelog** opens the version's release notes. `README.md` and `Documentation~/` (this README and the
-  [analyzer README](https://github.com/nolimet/Better-Injection-System/blob/v0.1.2/BetterInjectionSystem.Analyzers/README.md)) are in the package for offline reading, with their
-  relative links turned into links to GitHub. The [license](https://github.com/nolimet/Better-Injection-System/blob/v0.1.2/LICENSE.md) is shipped as `LICENSE.md`, and the
+  **Changelog** opens the version's release notes. `README.md` and `Documentation~/` (this README, the
+  [analyzer README](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Documentation~/Analyzers.md) and the [explainers](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Documentation~/README.md)) are in
+  the package for offline reading, with their relative links turned into links to GitHub (the explainers keep their
+  links to each other). The [license](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/LICENSE.md) is shipped as `LICENSE.md`, and the
   **Licenses** link opens it on GitHub. The export warns when the repository root has no `LICENSE`, `LICENSE.md` or
   `LICENSE.txt`, and then leaves the license out.
 - The tests are not part of the package. They run in the [validation project](#unity-validation-project).
@@ -277,13 +361,17 @@ so references to the package's assets keep working after an update.
 
 **Building it**: the [Unity package workflow](#continuous-integration) deploys it. To build it locally, run
 ```
-dotnet run --project UnityExporter -- --package <directory> [--version 1.2.0] [--source-ref v1.2.0]
+dotnet run --project UnityExporter -- --package <directory> [--version 1.2.0] [--source-ref v1.2.0] [--public-repository <url>]
 ```
 - `--version` sets the package version (`<major>.<minor>.<patch>[-prerelease]`, default `0.0.0-local`).
 - `--source-ref` sets the git tag, branch or commit that the documentation links point to (default `master`).
+- `--public-repository` points the links at the public mirror instead (its `v<version>` tag): `package.json`'s
+  documentation, changelog and license URLs and every link to a file the package ships a copy of (the README, the
+  license, the analyzer README, the explainers, the sample READMEs). A link to a file the package doesn't ship becomes
+  plain text, since this repository is private.
 - The directory must be empty or hold an earlier export of the package. Everything in it except `.git` is replaced.
 - The hand-written fields of `package.json` (name, display name, description, minimum Unity version, license, author,
-  dependencies) are in [`UnityExporter/Package/package.json`](https://github.com/nolimet/Better-Injection-System/blob/v0.1.2/UnityExporter/Package/package.json). The exporter adds
+  dependencies) are in `UnityExporter/Package/package.json`. The exporter adds
   the version, the documentation and changelog links and the samples.
 - The export fails when a sample folder is missing from the README's sample list, or the list names a folder that
   doesn't exist. It also fails, like the validation export, on code Unity can't compile.
@@ -296,22 +384,23 @@ maps on each layer and their bindings.
 `BetterInjectionSystem.Samples.Unity` contains small, self contained examples. Each folder has a README with how to set
 the sample up in a scene, the expected console output and a walkthrough of the code. Each sample is meant to be run on
 its own in an empty scene.
-1. [**Hello Injection**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.2/BetterInjectionSystem.Samples.Unity/01_Hello_Injection/README.md): a first map and injecting a `MonoBehaviour`.
-2. [**Alias Injection**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.2/BetterInjectionSystem.Samples.Unity/02_Alias_Injection/README.md): one instance injected as its own type, its base class and its interface with `AsAll()`.
-3. [**Resolver**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.2/BetterInjectionSystem.Samples.Unity/03_Resolver/README.md): resolving a single value with `ResolveHandle`.
-4. [**Factory Usage**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.2/BetterInjectionSystem.Samples.Unity/04_Factory_Usage/README.md): factory bindings and transient instances.
-5. [**Lifetimes**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.2/BetterInjectionSystem.Samples.Unity/05_Lifetimes/README.md): singleton, transient and cached compared, resolved from a layer and from its child layer.
-6. [**Pooling**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.2/BetterInjectionSystem.Samples.Unity/06_Pooling/README.md): renting instances from a pool with `AsPooled(...).NonLazy()` and returning them by disposing the handle.
-7. [**Transient Disposal**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.2/BetterInjectionSystem.Samples.Unity/07_Transient_Disposal/README.md): an `IDisposable` transient is disposed when its handle or injection is released.
-8. [**Child Layers**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.2/BetterInjectionSystem.Samples.Unity/08_Child_Layers/README.md): a child layer overrides a binding of its parent and still shares the parent's other bindings.
-9. [**Scene Layer**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.2/BetterInjectionSystem.Samples.Unity/09_Scene_Layer/README.md): a `MonoBehaviour` installer that creates a named layer per scene and removes it when the scene unloads.
-10. [**Layer Teardown**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.2/BetterInjectionSystem.Samples.Unity/10_Layer_Teardown/README.md): disposing a layer unwinds its maps, resolved values and injected fields.
-11. [**Scene References**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.2/BetterInjectionSystem.Samples.Unity/11_Scene_References/README.md): binding scene objects and `ScriptableObject`s from the inspector with `Bind(instance)`.
-12. [**Composing Maps**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.2/BetterInjectionSystem.Samples.Unity/12_Composing_Maps/README.md): `AsAll().Except<T>()`, `UnBind<T>()` in a derived map and a map that registers another map.
-13. [**All Or Nothing**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.2/BetterInjectionSystem.Samples.Unity/13_All_Or_Nothing/README.md): a failed injection leaves every field untouched.
-14. [**Cyclic Dependency**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.2/BetterInjectionSystem.Samples.Unity/14_Cyclic_Dependency/README.md): a target whose `[Inject]` fields lead back to itself is rejected.
-15. [**Putting It Together**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.2/BetterInjectionSystem.Samples.Unity/15_Putting_It_Together/README.md): an application layer, a level layer and a pooled enemy spawner in one scene.
-16. [**Deferred Injection**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.2/BetterInjectionSystem.Samples.Unity/16_Deferred_Injection/README.md): an object injected once its map is registered later, a cancelled and a failed deferred injection.
+1. [**Hello Injection**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/01_Hello_Injection/README.md): a first map and injecting a `MonoBehaviour`.
+2. [**Alias Injection**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/02_Alias_Injection/README.md): one instance injected as its own type, its base class and its interface with `AsAll()`.
+3. [**Resolver**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/03_Resolver/README.md): resolving a single value with `ResolveHandle`.
+4. [**Factory Usage**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/04_Factory_Usage/README.md): factory bindings and transient instances.
+5. [**Lifetimes**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/05_Lifetimes/README.md): singleton, transient and cached compared, resolved from a layer and from its child layer.
+6. [**Pooling**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/06_Pooling/README.md): renting instances from a pool with `AsPooled(...).NonLazy()` and returning them by disposing the handle.
+7. [**Transient Disposal**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/07_Transient_Disposal/README.md): an `IDisposable` transient is disposed when its handle or injection is released.
+8. [**Child Layers**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/08_Child_Layers/README.md): a child layer overrides a binding of its parent and still shares the parent's other bindings.
+9. [**Scene Layer**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/09_Scene_Layer/README.md): a `MonoBehaviour` installer that creates a named layer per scene and removes it when the scene unloads.
+10. [**Layer Teardown**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/10_Layer_Teardown/README.md): disposing a layer unwinds its maps, resolved values and injected fields.
+11. [**Scene References**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/11_Scene_References/README.md): binding scene objects and `ScriptableObject`s from the inspector with `Bind(instance)`.
+12. [**Composing Maps**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/12_Composing_Maps/README.md): `AsAll().Except<T>()`, `UnBind<T>()` in a derived map and a map that registers another map.
+13. [**All Or Nothing**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/13_All_Or_Nothing/README.md): a failed injection leaves every field untouched.
+14. [**Cyclic Dependency**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/14_Cyclic_Dependency/README.md): a target whose `[Inject]` fields lead back to itself is rejected.
+15. [**Putting It Together**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/15_Putting_It_Together/README.md): an application layer, a level layer and a pooled enemy spawner in one scene.
+16. [**Deferred Injection**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/16_Deferred_Injection/README.md): an object injected once its map is registered later, a cancelled and a failed deferred injection.
+17. [**Fallback Resolver**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/17_Fallback_Resolver/README.md): an old service locator plugged in as fallback resolver while migrating its services to maps.
 
 ### Unity validation project
 A lightweight Unity project in `UnityValidation/` for testing the Unity lifecycle, the test runner and the integration:
@@ -325,7 +414,7 @@ A lightweight Unity project in `UnityValidation/` for testing the Unity lifecycl
 
 ## Benchmarks
 
-Performance is measured with BenchmarkDotNet in `Benchmark-tests`. See its [README](https://github.com/nolimet/Better-Injection-System/blob/v0.1.2/Benchmark-tests/README.md) for how
+Performance is measured with BenchmarkDotNet in `Benchmark-tests`. See its README for how
 to run them and what they measure.
 
 ## Public API
@@ -358,18 +447,34 @@ and pull request against `master`:
 - **Docs links** (`docs-links.yml`): checks every relative link, `#anchor` and external URL in the Markdown files
   (not the generated copies in `UnityValidation`). Also runs every Monday, as external pages can disappear. Rate
   limited (429) and temporarily unavailable (503) responses count as fine, since github.com sends 503 to Actions
-  runners for pages that exist.
+  runners for pages that exist. The package's OpenUPM page is skipped until OpenUPM lists the package.
 - **Release** (`release.yml`): pushing a tag `v<major>.<minor>.<patch>` (or `v1.2.0-preview.1` for a prerelease)
   runs the tests, packs the NuGet package (the library with the analyzer bundled, version taken from the tag), zips the
   Unity export (library, editor tooling and samples with their `.meta` files) and creates a GitHub release with both
-  attached and generated notes. The package is pushed to nuget.org only when the `NUGET_API_KEY` repository secret
+  attached and notes generated since the previous `v*` tag. The package is pushed to nuget.org only when the `NUGET_API_KEY` repository secret
   is set.
-- **Unity package** (`unity-package.yml`): on the same `v*` tags, or started by hand with a version, exports the
-  [Unity package](#unity-package) into a worktree of the `upm` branch. It replaces the previous version there,
-  commits, tags the commit `upm/v<version>` and pushes both. The first run creates the branch. Its documentation
-  links point at the tag it was built from (or the commit for a manual run). It fails when the `upm/v<version>` tag
-  already exists, and uploads the package as a `.tgz` artifact.
+- **Unity package** (`unity-package.yml`): on the same `v*` tags, or started by hand with a version, first runs the
+  unit tests and the modern .NET compile (the two workflows above, reused with `workflow_call`) on the same commit, and
+  only when both pass exports the
+  [Unity package](#unity-package) into a worktree of the `upm` branch, with its documentation links pointing at the
+  public mirror (`--public-repository`). It replaces the previous version there, commits, tags the commit
+  `upm/v<version>` and pushes both (the first run creates the branch), and uploads the unsigned package as a `.tgz`
+  artifact. It fails when the `upm/v<version>` tag already exists. It then sends the public repository
+  [Better-Injection-System-UPM](https://github.com/nolimet/Better-Injection-System-UPM) a `repository_dispatch` event
+  (`unity-package`, with the version and the tag), which needs the secret `UPM_MIRROR_TOKEN` (a fine-grained token for
+  that repository with "Contents: read and write"). A manual run with **dry run** only exports and uploads the artifact.
+- **Sign and publish** (`publish.yml` in the public repository): on that event, pulls the `upm/v<version>` tag (with
+  the secret `SOURCE_REPOSITORY_TOKEN`, a fine-grained token for this repository with "Contents: read-only"), packs and
+  signs it with Unity's UPM CLI (`upm pack --organization-id`, secrets `UPM_SERVICE_ACCOUNT_KEY_ID`,
+  `UPM_SERVICE_ACCOUNT_KEY_SECRET` and `UPM_ORG_ID`) and checks that the tarball holds the signature
+  (`.attestation.p7m`) and the right name and version. It then replaces its default branch with the package, tags the
+  commit `v<version>`, creates a release with the signed tarball attached, and triggers OpenUPM with
+  [`openupm/openupm-action`](https://github.com/openupm/openupm-action), waiting until the version is published.
+  OpenUPM tracks the public repository with the metadata in
+  `UnityExporter/Package/openupm.yml` (`trackingMode: githubRelease`), so it
+  publishes the signed release asset unchanged. Run by hand, it signs any branch or tag of the `upm` branch as a dry
+  run, keeping the tarball as an artifact.
 
 ## License
 
-BetterInjectionSystem is released under the [MIT License](https://github.com/nolimet/Better-Injection-System/blob/v0.1.2/LICENSE.md).
+BetterInjectionSystem is released under the [MIT License](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/LICENSE.md).

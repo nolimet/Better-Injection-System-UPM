@@ -23,6 +23,8 @@ namespace BetterInjectionSystem.Analyzers
         public const string InjectionTargetHasNoInjectFieldsId = "BIS010";
         public const string InjectionTargetMayHaveNoInjectFieldsId = "BIS011";
         public const string InjectFieldShouldBeReadonlyId = "BIS012";
+        public const string FallbackResolverHandleDiscardedId = "BIS013";
+        public const string FallbackResolverHandleNotDisposedId = "BIS014";
 
         // Suppressions use their own prefix so they can never collide with the ids of the rules above.
         public const string InjectFieldNeverAssignedSuppressionId = "BISS001";
@@ -90,6 +92,24 @@ namespace BetterInjectionSystem.Analyzers
             defaultSeverity: DiagnosticSeverity.Info,
             isEnabledByDefault: true,
             description: "A map handle stored in a local is neither disposed nor returned, stored, passed on or captured. The map stays registered until its layer is disposed.");
+
+        public static readonly DiagnosticDescriptor FallbackResolverHandleDiscardedRule = new(
+            id: FallbackResolverHandleDiscardedId,
+            title: "Fallback resolver handle is discarded",
+            messageFormat: "The handle returned by 'RegisterFallbackResolver' for '{0}' is not kept, so the fallback resolver can never be unregistered on its own",
+            category: HandleCategory,
+            defaultSeverity: DiagnosticSeverity.Warning,
+            isEnabledByDefault: true,
+            description: "A fallback resolver stays registered until its handle is disposed. Without the handle it, and every instance resolved through it, can only be released by clearing the root layer, and no other fallback resolver can be registered. Keep the handle and dispose it when the fallback resolver is no longer needed.");
+
+        public static readonly DiagnosticDescriptor FallbackResolverHandleNotDisposedRule = new(
+            id: FallbackResolverHandleNotDisposedId,
+            title: "Fallback resolver handle is never disposed",
+            messageFormat: "Fallback resolver handle '{0}' is never disposed and is not handed off; dispose it or declare it with using",
+            category: HandleCategory,
+            defaultSeverity: DiagnosticSeverity.Info,
+            isEnabledByDefault: true,
+            description: "A fallback resolver handle stored in a local is neither disposed nor returned, stored, passed on or captured. The fallback resolver stays registered until the root layer is cleared.");
 
         public static readonly DiagnosticDescriptor InjectionHandleDiscardedRule = new(
             id: InjectionHandleDiscardedId,

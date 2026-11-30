@@ -67,14 +67,15 @@ namespace BetterInjectionSystem.Data
         /// A handle is removed from the pending list before it is injected, so a re-entrant call can never inject it twice.
         /// The callbacks are not invoked here, the processed handles are added to <paramref name="injectedHandles"/> so the caller can invoke them outside the lock.
         /// A handle whose injection failed is added as well, it reports its failure instead of invoking the callback.
+        /// <paramref name="fallbackCanResolve"/> is asked for the types the layer cannot resolve itself, <c>null</c> when there is no fallback resolver.
         /// </summary>
-        private void ProcessDeferredHandles(List<DeferredInjectionHandle> injectedHandles)
+        private void ProcessDeferredHandles(List<DeferredInjectionHandle> injectedHandles, Func<Type, bool> fallbackCanResolve)
         {
             var i = 0;
             while (i < _deferredHandles.Count)
             {
                 var handle = _deferredHandles[i];
-                if (!CanResolveAll(handle.RequiredTypes))
+                if (!CanResolveAll(handle.RequiredTypes, fallbackCanResolve))
                 {
                     i++;
                     continue;
@@ -86,23 +87,23 @@ namespace BetterInjectionSystem.Data
             }
         }
 
-        private bool CanResolveAll(List<Type> types)
+        private bool CanResolveAll(List<Type> types, Func<Type, bool> fallbackCanResolve)
         {
             foreach (var type in types)
-                if (!_resolvedTypes.ContainsKey(type))
+                if (!_resolvedTypes.ContainsKey(type) && (fallbackCanResolve == null || !fallbackCanResolve(type)))
                     return false;
 
             return true;
         }
 
-        public void AddMap(MapContext context, List<DeferredInjectionHandle> injectedHandles)
+        public void AddMap(MapContext context, List<DeferredInjectionHandle> injectedHandles, Func<Type, bool> fallbackCanResolve)
         {
             _mapContexts.Add(context.MapId, context);
             AddBindingsFromMapContext(context);
             UpdateChildrenRecursive(Children);
 
             //Only now every layer below this one knows the new bindings
-            ProcessDeferredHandlesRecursive(this);
+            ProcessDeferredHandlesRecursive(injectedHandles, fallbackCanResolve);
             return;
 
             //A child rebuilds from the whole chain instead of copying the new bindings, a binding of a child layer has to keep overriding the one of a parent
@@ -114,12 +115,20 @@ namespace BetterInjectionSystem.Data
                     UpdateChildrenRecursive(child.Children);
                 }
             }
+        }
 
-            void ProcessDeferredHandlesRecursive(InjectionLayer layer)
-            {
-                layer.ProcessDeferredHandles(injectedHandles);
-                foreach (var child in layer.Children.ToArray()) ProcessDeferredHandlesRecursive(child);
-            }
+        /// <summary>Processes the deferred handles of this layer and all its descendants, see <see cref="ProcessDeferredHandles"/>.</summary>
+        public void ProcessDeferredHandlesRecursive(List<DeferredInjectionHandle> injectedHandles, Func<Type, bool> fallbackCanResolve)
+        {
+            ProcessDeferredHandles(injectedHandles, fallbackCanResolve);
+            foreach (var child in Children.ToArray()) child.ProcessDeferredHandlesRecursive(injectedHandles, fallbackCanResolve);
+        }
+
+        /// <summary>Clears the cached cycle checks of this layer and all its descendants, for when the way a type resolves changed outside the bindings.</summary>
+        public void ClearBindingCycleResultsRecursive()
+        {
+            _bindingCycleResults.Clear();
+            foreach (var child in Children) child.ClearBindingCycleResultsRecursive();
         }
 
         public void RemoveMap(Guid mapId)

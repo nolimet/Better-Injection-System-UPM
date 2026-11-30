@@ -3,14 +3,14 @@
 A Roslyn analyzer that ships with BetterInjectionSystem. It reports mistakes in the editor and at build time that would
 otherwise only show up at runtime, or not at all, and it removes compiler warnings that don't apply to injected fields.
 
-The [main README](https://github.com/nolimet/Better-Injection-System/blob/v0.1.2/README.md#analyzer-features) has the short overview. This page goes through every rule: what it
+The [main README](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/README.md#analyzer-features) has the short overview. This page goes through every rule: what it
 reports, why, an example that triggers it with the fix, and what it deliberately leaves to the runtime checks.
 
 - [Configuring severities](#configuring-severities)
 - Bindings: [BIS001](#bis001-as-type-not-a-base-type) · [BIS002](#bis002-except-type-not-a-base-type)
 - Inject fields: [BIS003](#bis003-inject-field-is-assigned) · [BIS012](#bis012-inject-field-is-not-readonly)
 - Handles: [BIS004 / BIS005](#bis004--bis005-instance-handles) · [BIS006 / BIS007](#bis006--bis007-map-handles) ·
-  [BIS008 / BIS009](#bis008--bis009-injection-handles)
+  [BIS008 / BIS009](#bis008--bis009-injection-handles) · [BIS013 / BIS014](#bis013--bis014-fallback-resolver-handles)
 - Injection targets: [BIS010 / BIS011](#bis010--bis011-injection-target-without-inject-fields)
 - Suppressions: [BISS001](#biss001-cs0649-field-is-never-assigned) · [BISS002](#biss002-cs8618-non-nullable-field-is-uninitialized)
 
@@ -32,7 +32,7 @@ dotnet_diagnostic.BIS012.severity = none
 A single occurrence can be silenced with `#pragma warning disable BIS004` / `#pragma warning restore BIS004`. The
 suppressions (BISS001, BISS002) can't be configured per id; they only ever remove compiler warnings on `[Inject]` fields.
 
-The repository's own tests lower BIS004–BIS009 to suggestions (`Unit-Tests/.editorconfig`), because tests discard handles
+The repository's own tests lower BIS004–BIS009, BIS013 and BIS014 to suggestions (`Unit-Tests/.editorconfig`), because tests discard handles
 on purpose and rely on the root layer being cleared after each test.
 
 ---
@@ -194,6 +194,20 @@ void Awake() => Injector.DeferInjection(this, root, OnInjected);  // BIS008: can
 private IInjectedObjectHandle _injection;
 void Awake()     => _injection = Injector.DeferInjection(this, root, OnInjected);   // OK
 void OnDestroy() => _injection.Dispose();                                         // cancels it if still pending
+```
+
+### BIS013 / BIS014: Fallback resolver handles
+
+For `Injector.RegisterFallbackResolver()`. A fallback resolver stays registered until its handle is disposed. Without the
+handle it, and every instance resolved through it, can only be released by clearing the root layer, and no other fallback
+resolver can be registered until then. The message names the type of the resolver passed in.
+
+```csharp
+Injector.RegisterFallbackResolver(new LegacyBridge());   // BIS013: can never be unregistered on its own
+
+private IFallbackResolverHandle _fallback;
+void Awake()     => _fallback = Injector.RegisterFallbackResolver(new LegacyBridge());   // OK
+void OnDestroy() => _fallback.Dispose();                                                // releases everything resolved through it
 ```
 
 ---
