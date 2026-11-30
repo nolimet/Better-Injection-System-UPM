@@ -1,6 +1,6 @@
 {
   "name": "com.nolimet.betterinjectionsystem",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "displayName": "Better Injection System",
   "description": "A strict, layered dependency injection system for Unity. Maps bind types on layers that can be torn down as a whole, injection is all-or-nothing, and a bundled Roslyn analyzer catches mistakes at compile time. Includes an Inspector window (Window > Better Injection System > Inspector) and step-by-step samples.",
   "unity": "6000.0",
@@ -19,9 +19,9 @@
   "dependencies": {
     "com.unity.modules.uielements": "1.0.0"
   },
-  "documentationUrl": "https://github.com/nolimet/Better-Injection-System/blob/v0.1.1/README.md",
-  "changelogUrl": "https://github.com/nolimet/Better-Injection-System/releases/tag/v0.1.1",
-  "licensesUrl": "https://github.com/nolimet/Better-Injection-System/blob/v0.1.1/LICENSE.md",
+  "documentationUrl": "https://github.com/nolimet/Better-Injection-System/blob/v0.1.2/README.md",
+  "changelogUrl": "https://github.com/nolimet/Better-Injection-System/releases/tag/v0.1.2",
+  "licensesUrl": "https://github.com/nolimet/Better-Injection-System/blob/v0.1.2/LICENSE.md",
   "samples": [
     {
       "displayName": "01 Hello Injection",

@@ -15,10 +15,10 @@ namespace BetterInjectionSystem.Resolvers
     {
         private readonly DiContainer _diContainer;
 
-        private readonly Dictionary<object, IInjectedObjectHandle> _injectedObjectHandles = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<object, IInjectedObjectHandle> _injectedObjectHandles = new(ObjectReferenceComparer.Instance);
 
         //Deferred injections still waiting for their bindings, moved to _injectedObjectHandles once injected
-        private readonly Dictionary<object, DeferredInjectionHandle> _pendingInjections = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<object, DeferredInjectionHandle> _pendingInjections = new(ObjectReferenceComparer.Instance);
 
         private readonly Dictionary<Type, TypeInjectionInfo> _typeInfoCache = new(); //Per type reflection data (injectable fields + cyclic dependency result)
 
