@@ -1,0 +1,218 @@
+name: Sign and publish
+
+# This repository is the public mirror of the Better Injection System Unity package. The source repository is private:
+# its `Unity package` workflow deploys every version to its `upm` branch, tags it `upm/v<version>` and then sends this
+# repository a `repository_dispatch` event (`unity-package`) with the version and that tag.
+#
+# For each event this workflow:
+# - pulls the tag from the source repository and replaces this repository's default branch with it (the files under
+#   .github stay), so the branch always holds exactly the latest package,
+# - packs it with Unity's UPM CLI, signed for the Unity organization, and checks the tarball holds the signature
+#   (package/.attestation.p7m) and the right name and version,
+# - commits, tags the commit `v<version>` and pushes both,
+# - creates a GitHub release for that tag with the signed tarball attached,
+# - asks OpenUPM to publish it and waits until it is installable. OpenUPM tracks this repository with
+#   `trackingMode: githubRelease`, so it publishes the signed tarball unchanged.
+#
+# Running it by hand (Actions > Sign and publish > Run workflow) with "dry run" set pulls the given source ref, packs,
+# signs and verifies it, and keeps the tarball as a workflow artifact, without pushing, releasing or contacting OpenUPM.
+#
+# Needs the repository secrets:
+# - UPM_SERVICE_ACCOUNT_KEY_ID, UPM_SERVICE_ACCOUNT_KEY_SECRET: a Unity service account with package signing permission
+# - UPM_ORG_ID: the Unity organization id
+# - SOURCE_REPOSITORY_TOKEN: a fine-grained token for the source repository with "Contents: read-only"
+
+on:
+  repository_dispatch:
+    types:
+      - unity-package
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: "Branch or tag of the source repository to publish, e.g. upm/v1.2.0"
+        required: true
+        default: upm
+      dry_run:
+        description: "Only pack, sign and verify, don't publish"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write # push the mirrored package and create the release
+  id-token: write # OIDC token for the OpenUPM trigger
+
+# Two publications at once would both try to push the branch.
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+env:
+  SOURCE_REPOSITORY: nolimet/Better-Injection-System
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+
+    env:
+      UPM_SERVICE_ACCOUNT_KEY_ID: ${{ secrets.UPM_SERVICE_ACCOUNT_KEY_ID }}
+      UPM_SERVICE_ACCOUNT_KEY_SECRET: ${{ secrets.UPM_SERVICE_ACCOUNT_KEY_SECRET }}
+      UPM_ORG_ID: ${{ secrets.UPM_ORG_ID }}
+      SOURCE_REPOSITORY_TOKEN: ${{ secrets.SOURCE_REPOSITORY_TOKEN }}
+      PUBLISH: ${{ github.event_name == 'repository_dispatch' || !inputs.dry_run }}
+      SOURCE_DIR: ${{ github.workspace }}/../source
+      DIST_DIR: ${{ github.workspace }}/../dist
+
+    steps:
+      - name: Check secrets
+        run: |
+          missing=()
+          for name in UPM_SERVICE_ACCOUNT_KEY_ID UPM_SERVICE_ACCOUNT_KEY_SECRET UPM_ORG_ID SOURCE_REPOSITORY_TOKEN; do
+            [ -n "${!name}" ] || missing+=("$name")
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing repository secrets: ${missing[*]}"
+            exit 1
+          fi
+
+      - name: Read source ref
+        id: source
+        env:
+          DISPATCH_TAG: ${{ github.event.client_payload.source_tag }}
+          DISPATCH_VERSION: ${{ github.event.client_payload.version }}
+          INPUT_REF: ${{ inputs.source_ref }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "repository_dispatch" ]; then
+            ref="$DISPATCH_TAG"
+            expected_version="$DISPATCH_VERSION"
+          else
+            ref="$INPUT_REF"
+            expected_version=""
+          fi
+          if [ -z "$ref" ]; then
+            echo "::error::No source ref to publish."
+            exit 1
+          fi
+          {
+            echo "ref=$ref"
+            echo "expected_version=$expected_version"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Pull the package from ${{ env.SOURCE_REPOSITORY }}
+        env:
+          SOURCE_REF: ${{ steps.source.outputs.ref }}
+        run: |
+          git clone --quiet --depth 1 --branch "$SOURCE_REF" \
+            "https://x-access-token:${SOURCE_REPOSITORY_TOKEN}@github.com/${SOURCE_REPOSITORY}.git" "$SOURCE_DIR"
+          echo "SOURCE_COMMIT=$(git -C "$SOURCE_DIR" rev-parse HEAD)" >> "$GITHUB_ENV"
+          rm -rf "$SOURCE_DIR/.git"
+
+      - name: Read version
+        id: version
+        env:
+          EXPECTED_VERSION: ${{ steps.source.outputs.expected_version }}
+        run: |
+          name="$(jq -r .name "$SOURCE_DIR/package.json")"
+          version="$(jq -r .version "$SOURCE_DIR/package.json")"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::package.json has version '$version', which is not <major>.<minor>.<patch>[-prerelease]."
+            exit 1
+          fi
+          if [ -n "$EXPECTED_VERSION" ] && [ "$version" != "$EXPECTED_VERSION" ]; then
+            echo "::error::The source has version $version, the dispatch asked for $EXPECTED_VERSION."
+            exit 1
+          fi
+          tag="v$version"
+          if [ "$PUBLISH" = "true" ] && git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null; then
+            echo "::error::$tag already exists, version $version has been published before."
+            exit 1
+          fi
+          if [[ "$version" == *-* ]]; then prerelease=true; else prerelease=false; fi
+          {
+            echo "name=$name"
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "prerelease=$prerelease"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Install Unity UPM CLI
+        run: |
+          curl -fsSL https://cdn.packages.unity.com/upm-cli/install.sh -o "$RUNNER_TEMP/install-upm.sh"
+          bash "$RUNNER_TEMP/install-upm.sh"
+          echo "$HOME/.upm/bin" >> "$GITHUB_PATH"
+
+      - name: Pack and sign
+        run: |
+          mkdir -p "$DIST_DIR"
+          upm pack "$SOURCE_DIR" --organization-id "$UPM_ORG_ID" --destination "$DIST_DIR"
+
+      - name: Verify the signed package
+        id: signed
+        env:
+          NAME: ${{ steps.version.outputs.name }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          shopt -s nullglob
+          archives=("$DIST_DIR"/*.tgz "$DIST_DIR"/*.tar.gz)
+          if [ "${#archives[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one signed package archive, found ${#archives[@]}."
+            exit 1
+          fi
+
+          archive="${archives[0]}"
+          listing="$(tar -tzf "$archive")"
+          grep -qx 'package/package.json' <<< "$listing"
+          grep -qx 'package/.attestation.p7m' <<< "$listing"
+          tar -xOzf "$archive" package/package.json | jq -e --arg name "$NAME" --arg version "$VERSION" '.name == $name and .version == $version'
+
+          echo "file=$archive" >> "$GITHUB_OUTPUT"
+          echo "Signed $(basename "$archive") from $SOURCE_REPOSITORY@$SOURCE_COMMIT" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload signed tarball
+        uses: actions/upload-artifact@v4
+        with:
+          name: signed-package-${{ steps.version.outputs.version }}
+          path: ${{ steps.signed.outputs.file }}
+
+      # Overrides the branch with the pulled package. The workflow itself (.github) is the only thing kept.
+      - name: Mirror, commit, tag and push
+        if: env.PUBLISH == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+          SOURCE_REF: ${{ steps.source.outputs.ref }}
+        run: |
+          rsync -a --delete --exclude '.git' --exclude '.github' "$SOURCE_DIR/" ./
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add --all
+          git commit --allow-empty -m "Unity package $VERSION" -m "Mirrored from $SOURCE_REF."
+          git tag -a "$TAG" -m "Unity package $VERSION"
+          git push origin "HEAD:${GITHUB_REF_NAME}" "refs/tags/$TAG"
+          echo "Published $VERSION as \`$TAG\`." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Create GitHub release
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+          ARCHIVE: ${{ steps.signed.outputs.file }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+        run: |
+          gh release create "$TAG" "$ARCHIVE" \
+            --verify-tag \
+            --title "$TAG" \
+            --notes "Signed Unity package $VERSION. Install it from OpenUPM, or with **Install package from tarball...** using the attached file." \
+            --prerelease="$PRERELEASE"
+
+      - name: Publish on OpenUPM
+        if: env.PUBLISH == 'true'
+        uses: openupm/openupm-action@v1
+        with:
+          package: ${{ steps.version.outputs.name }}
+          tag: ${{ steps.version.outputs.tag }}
