@@ -1,0 +1,51 @@
+﻿using System;
+using System.Reflection;
+using BetterInjectionSystem.Enums;
+using BetterInjectionSystem.Interfaces;
+
+namespace BetterInjectionSystem.Data.Handles
+{
+    internal class InjectedFieldHandle : IInjectedFieldHandle, IInternalInjectionHandle
+    {
+        private readonly Guid _id;
+        private readonly BindingPointer _bindingPointer;
+        private object _target;
+        private readonly FieldInfo _fieldInfo;
+        private readonly BindType _bindType;
+
+        private Action<InjectedFieldHandle> _releaseFunc;
+        private bool _isDisposed;
+
+        Guid IInternalInjectionHandle.Id => _id;
+        BindingPointer IInjectedFieldHandle.BindingPointer => _bindingPointer;
+        FieldInfo IInjectedFieldHandle.FieldInfo => _fieldInfo;
+        object IInjectedFieldHandle.Target => _target;
+        BindType IInjectedFieldHandle.BindingType => _bindType;
+        object IInjectedFieldHandle.Instance => _fieldInfo?.GetValue(_target);
+        public bool IsExtinguished => _isDisposed;
+
+        public InjectedFieldHandle(BindingPointer bindingPointer, FieldInfo fieldInfo, object target, BindType bindType, Action<InjectedFieldHandle> releaseFunc)
+        {
+            _id = Guid.NewGuid();
+            _bindingPointer = bindingPointer;
+            _target = target;
+            _fieldInfo = fieldInfo;
+            _bindType = bindType;
+            _releaseFunc = releaseFunc;
+        }
+
+        public void Dispose()
+        {
+            if (_isDisposed) return;
+
+            _releaseFunc(this);
+        }
+
+        void IInternalInjectionHandle.InternalDispose()
+        {
+            _isDisposed = true;
+            _target = null;
+            _releaseFunc = null;
+        }
+    }
+}

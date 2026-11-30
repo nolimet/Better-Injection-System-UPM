@@ -1,0 +1,251 @@
+# BetterInjectionSystem analyzers
+
+A Roslyn analyzer that ships with BetterInjectionSystem. It reports mistakes in the editor and at build time that would
+otherwise only show up at runtime, or not at all, and it removes compiler warnings that don't apply to injected fields.
+
+The [main README](https://github.com/nolimet/Better-Injection-System/blob/v0.1.0/README.md#analyzer-features) has the short overview. This page goes through every rule: what it
+reports, why, an example that triggers it with the fix, and what it deliberately leaves to the runtime checks.
+
+- [Configuring severities](#configuring-severities)
+- Bindings: [BIS001](#bis001-as-type-not-a-base-type) · [BIS002](#bis002-except-type-not-a-base-type)
+- Inject fields: [BIS003](#bis003-inject-field-is-assigned) · [BIS012](#bis012-inject-field-is-not-readonly)
+- Handles: [BIS004 / BIS005](#bis004--bis005-instance-handles) · [BIS006 / BIS007](#bis006--bis007-map-handles) ·
+  [BIS008 / BIS009](#bis008--bis009-injection-handles)
+- Injection targets: [BIS010 / BIS011](#bis010--bis011-injection-target-without-inject-fields)
+- Suppressions: [BISS001](#biss001-cs0649-field-is-never-assigned) · [BISS002](#biss002-cs8618-non-nullable-field-is-uninitialized)
+
+## Configuring severities
+
+The rules are configured like any other analyzer, in an `.editorconfig`:
+
+```ini
+[*.cs]
+# Make the "stored but never disposed" rules warnings instead of info
+dotnet_diagnostic.BIS005.severity = warning
+dotnet_diagnostic.BIS007.severity = warning
+dotnet_diagnostic.BIS009.severity = warning
+
+# Turn a rule off
+dotnet_diagnostic.BIS012.severity = none
+```
+
+A single occurrence can be silenced with `#pragma warning disable BIS004` / `#pragma warning restore BIS004`. The
+suppressions (BISS001, BISS002) can't be configured per id; they only ever remove compiler warnings on `[Inject]` fields.
+
+The repository's own tests lower BIS004–BIS009 to suggestions (`Unit-Tests/.editorconfig`), because tests discard handles
+on purpose and rely on the root layer being cleared after each test.
+
+---
+
+## Bindings
+
+### BIS001: As type not a base type
+
+**Error.** `As<T>()` is given a type that the bound type does not inherit from or implement.
+
+An alias makes a binding resolvable as one of its base classes or interfaces. A type outside that hierarchy can never
+hold the instance. At runtime `As` throws an `InvalidArgumentTypeException` from the map's `Construct`, which rejects the whole map.
+
+```csharp
+public class AudioPlayer : IAudioPlayer { }
+
+container.Bind<AudioPlayer>().As<IInputReader>().AsSingleton();  // BIS001: 'AudioPlayer' does not inherit from or implement 'IInputReader'
+container.Bind<AudioPlayer>().As<IAudioPlayer>().AsSingleton();  // OK
+```
+
+Every type argument is checked, so `As<IAudioPlayer, IInputReader>()` reports only the second one.
+
+**Not covered:** `As(params Type[])` (the types are only known at runtime), and type arguments that are generic type
+parameters. The runtime check in `As` covers those.
+
+### BIS002: Except type not a base type
+
+**Error.** `Except<T>()` is given a type that the bound type does not inherit from or implement.
+
+`Except<T>()` removes an alias that `AsAll()` added. A type that isn't a base class or interface of the bound type was
+never added, so excluding it is a mistake: most likely the wrong type, or a type that used to be in the hierarchy.
+
+```csharp
+public class AudioPlayer : PlayerBase, IAudioPlayer, IDisposable { }
+
+container.Bind<AudioPlayer>().AsAll().Except<IInputReader>().AsSingleton();  // BIS002
+container.Bind<AudioPlayer>().AsAll().Except<IDisposable>().AsSingleton();   // OK
+container.Bind<AudioPlayer>().AsAll().Except<object>().AsSingleton();        // OK, every type derives from object
+```
+
+Unlike BIS001, `object` is not reported: excluding it is valid, it just changes nothing, because `AsAll()` never adds
+`object` (`As<object>()` is rejected to keep anything from resolving by the foundational type).
+
+**Not covered:** runtime `Type` arguments (`Except(params Type[])`) and generic type parameters. The runtime check in
+`Except` covers those: like `As`, it throws an `InvalidArgumentTypeException` from the map's `Construct`, which rejects the whole map.
+
+---
+
+## Inject fields
+
+### BIS003: Inject field is assigned
+
+**Error.** Code writes to an `[Inject]` field.
+
+Only the injector may set an `[Inject]` field. A value set in code is either overwritten on injection, or, worse, hides a
+missing binding: the object seems to work until the injection is released and the field is cleared again.
+
+Every kind of write is reported: an initializer (including `= null!`), an assignment anywhere (constructors, object
+initializers, deconstruction), compound and `??=` assignments, `++`/`--`, and passing the field as `ref` or `out`.
+
+```csharp
+public class Player
+{
+    [Inject] private readonly ScoreService _score = null!;   // BIS003: '_score' is an [Inject] field, only the injector may assign it
+
+    public Player() => _score = new ScoreService();          // BIS003
+}
+
+public class Player
+{
+    [Inject] private readonly ScoreService _score;            // OK, BISS001 and BISS002 remove the compiler warnings
+}
+```
+
+Reading the field is fine.
+
+### BIS012: Inject field is not readonly
+
+**Warning.** An `[Inject]` instance field is not `readonly`.
+
+The injector sets fields through reflection and can set `readonly` ones. Marking the field `readonly` lets the compiler
+reject every other write, which catches more than BIS003 can on its own.
+
+```csharp
+[Inject] private ScoreService _score;             // BIS012: '_score' is an [Inject] field, make it readonly
+[Inject] private readonly ScoreService _score;    // OK
+```
+
+**Not covered:** static and const fields. The injector ignores static fields.
+
+---
+
+## Handles
+
+Every call into the injector returns a handle, and disposing the handle undoes what the call did. A handle that can never
+be disposed keeps its work alive until the whole map or layer is torn down. Each `Injector` method has two rules:
+
+- **Discarded (Warning):** the result is never kept: a bare call statement, `_ = ...`, or a member used directly on the
+  result, like `ResolveHandle<T>(layer).GetInstance()`. Calling `.Dispose()` directly on the result is not reported.
+- **Not disposed (Info):** the handle is stored in a local that is never disposed and never handed off. Returning it,
+  storing it in a field or elsewhere, passing it as an argument, or capturing it in a lambda or local function counts as
+  handing it off, because someone else may dispose it. `using var` and `using (...)` dispose it.
+
+The analysis is conservative: any use of the local that it doesn't recognize as harmless counts as a hand-off, so it
+can miss a leak but doesn't report a handle that is actually disposed.
+
+### BIS004 / BIS005: Instance handles
+
+For `Injector.ResolveHandle<T>()`. A transient instance is only disposed, and a pooled instance only returned to its
+pool, when its handle is disposed.
+
+```csharp
+var score = Injector.ResolveHandle<ScoreService>(layer).GetInstance();   // BIS004: the handle is not kept
+
+void Print()
+{
+    var handle = Injector.ResolveHandle<ScoreService>(layer);            // BIS005: 'handle' is never disposed
+    Debug.Log(handle.GetInstance().Score);
+}
+
+void Print()
+{
+    using var handle = Injector.ResolveHandle<ScoreService>(layer);      // OK
+    Debug.Log(handle.GetInstance().Score);
+}
+```
+
+### BIS006 / BIS007: Map handles
+
+For `Injector.RegisterMap()` (generic and non-generic). Without the handle a map, its bindings and everything resolved or
+injected from them can only be removed by disposing the whole layer.
+
+```csharp
+Injector.RegisterMap<GameMap>(root);                      // BIS006: the map can never be removed on its own
+
+private IInjectionMapHandle _map;
+void Start()     => _map = Injector.RegisterMap<GameMap>(root);   // OK, stored in a field
+void OnDestroy() => _map.Dispose();
+```
+
+### BIS008 / BIS009: Injection handles
+
+For `Injector.Inject()` and `Injector.DeferInjection()`, which both return an `IInjectedObjectHandle`. An injected object
+stays registered until its handle is disposed; only then are its fields cleared, its transient instances disposed and its
+pooled instances returned. A deferred injection that is still pending can only be cancelled by disposing its handle, so a
+discarded one injects whenever its bindings show up and is then never released.
+
+```csharp
+void Start() => Injector.Inject(this, root);              // BIS008: the injection can never be released
+
+private IInjectedObjectHandle _injection;
+void Start()     => _injection = Injector.Inject(this, root);     // OK
+void OnDestroy() => _injection.Dispose();
+```
+
+```csharp
+void Awake() => Injector.DeferInjection(this, root, OnInjected);  // BIS008: can't be cancelled or released
+
+private IInjectedObjectHandle _injection;
+void Awake()     => _injection = Injector.DeferInjection(this, root, OnInjected);   // OK
+void OnDestroy() => _injection.Dispose();                                         // cancels it if still pending
+```
+
+---
+
+## Injection targets
+
+### BIS010 / BIS011: Injection target without inject fields
+
+`Injector.Inject()` throws an `InvalidInjectionTargetException` for an object without any `[Inject]` fields. The analyzer
+looks at the type of the argument at the call site (before any conversion, so `Inject<Base>(derived, layer)` checks
+the derived type) and walks its base types the same way the injector does.
+
+**BIS010 (Error):** the object can never have `[Inject]` fields, so the call always throws:
+
+- the object is created in the call: `Injector.Inject(new Settings(), layer)`,
+- its type is `sealed`,
+- or its type is `private` or `internal` (or nested in one) and no derived type in the assembly declares `[Inject]` fields.
+
+```csharp
+public sealed class Settings { public int Volume; }
+
+Injector.Inject(settings, layer);   // BIS010: 'Settings' has no [Inject] fields, injecting it always throws
+```
+
+**BIS011 (Info):** the declared type has no `[Inject]` fields, but the object at runtime may be a derived type that
+does. The message lists up to three derived types in the assembly that declare them. Fine when that's the intent,
+otherwise injection throws.
+
+```csharp
+public abstract class EnemyBase : MonoBehaviour { }
+public class Goblin : EnemyBase { [Inject] private readonly ScoreService _score; }
+
+void Spawn(EnemyBase enemy) => Injector.Inject(enemy, layer);   // BIS011: ... only works when the object is a derived type that has them, such as 'Goblin'
+```
+
+**Not covered:** arguments typed as `object`, an interface, a generic type parameter or a struct say nothing about the
+runtime type. Types from other assemblies that reference BetterInjectionSystem are skipped as well: the compiler doesn't
+load their private fields, so their `[Inject]` fields can't be seen. The runtime check covers all of these.
+
+---
+
+## Suppressions
+
+These remove compiler warnings that are wrong for `[Inject]` fields, because the injector assigns them through
+reflection. Together with BIS003 they mean an `[Inject]` field needs no initializer and gets no warnings.
+
+### BISS001: CS0649, field is never assigned
+
+Removes CS0649 ("Field is never assigned to, and will always have its default value") on `[Inject]` fields.
+
+### BISS002: CS8618, non-nullable field is uninitialized
+
+Removes CS8618 ("Non-nullable field must contain a non-null value when exiting constructor") on `[Inject]` fields in a
+nullable context, so no `= null!` is needed (which BIS003 would report anyway). This also works when the warning is
+reported on an explicit constructor instead of on the field.

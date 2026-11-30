@@ -1,0 +1,19 @@
+{
+  "name": "BetterInjectionSystem.Editor",
+  "rootNamespace": "",
+  "references": [
+    "BetterInjectionSystem",
+    "BetterInjectionSystem.TestSetup"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

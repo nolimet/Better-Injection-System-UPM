@@ -1,0 +1,195 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using BetterInjectionSystem.Data.Handles;
+
+namespace BetterInjectionSystem.Data
+{
+    internal class InjectionLayer : IDisposable
+    {
+        public readonly Guid Id = Guid.NewGuid();
+        public bool IsDisposed { get; private set; }
+        public IReadOnlyCollection<MapContext> Maps => _mapContexts.Values;
+
+        public readonly InjectionLayer Parent;
+        public readonly HashSet<InjectionLayer> Children = new();
+        public readonly string LayerName;
+
+        private readonly Dictionary<Guid, MapContext> _mapContexts = new();
+        private readonly Dictionary<Type, (Guid map, Guid binding)> _resolvedTypes = new();
+        private readonly List<DeferredInjectionHandle> _deferredHandles = new();
+
+        //The cycle check of target types with interface or abstract fields, which depends on the bindings of this layer.
+        //Cleared whenever _resolvedTypes changes, the static part of the check is cached per type in TypeInjectionInfo.
+        private readonly Dictionary<Type, bool> _bindingCycleResults = new();
+
+        public InjectionLayer(InjectionLayer parent, string layerId) => (Parent, LayerName) = (parent, layerId);
+
+        public bool TryResolveBindingDataForType(Type type, out (Guid map, Guid binding) bindingIds)
+        {
+            if (_resolvedTypes.TryGetValue(type, out var ids))
+            {
+                bindingIds = ids;
+                return true;
+            }
+
+            bindingIds = (Guid.Empty, Guid.Empty);
+            return false;
+        }
+
+        public bool HasType(Type fieldInfoFieldType) => _resolvedTypes.ContainsKey(fieldInfoFieldType);
+
+        /// <summary>
+        /// Whether <paramref name="targetType"/> is cyclic through the bindings of this layer. <paramref name="check"/> only runs the
+        /// first time for a type, the result is reused until the resolved types of this layer change. Called under the container lock.
+        /// </summary>
+        public bool HasCyclicDependencyThroughBindings(Type targetType, Func<Type, bool> check)
+        {
+            if (!_bindingCycleResults.TryGetValue(targetType, out var cyclic))
+                _bindingCycleResults[targetType] = cyclic = check(targetType);
+
+            return cyclic;
+        }
+
+        public void AddDeferredInjectionHandle(DeferredInjectionHandle handle)
+        {
+            _deferredHandles.Add(handle);
+        }
+
+        public void RemoveDeferedHandle(DeferredInjectionHandle injectionHandle)
+        {
+            _deferredHandles.Remove(injectionHandle);
+        }
+
+        /// <summary>
+        /// Injects every deferred handle of this layer whose required types can all be resolved now.
+        /// Only call this once the resolved types of the layer are complete, a half rebuilt layer could inject a parent binding that a child map overrides.
+        /// A handle is removed from the pending list before it is injected, so a re-entrant call can never inject it twice.
+        /// The callbacks are not invoked here, the processed handles are added to <paramref name="injectedHandles"/> so the caller can invoke them outside the lock.
+        /// A handle whose injection failed is added as well, it reports its failure instead of invoking the callback.
+        /// </summary>
+        private void ProcessDeferredHandles(List<DeferredInjectionHandle> injectedHandles)
+        {
+            var i = 0;
+            while (i < _deferredHandles.Count)
+            {
+                var handle = _deferredHandles[i];
+                if (!CanResolveAll(handle.RequiredTypes))
+                {
+                    i++;
+                    continue;
+                }
+
+                _deferredHandles.RemoveAt(i);
+                handle.Resolve(); //Never throws, a failure is kept on the handle and released, a throwing factory would most likely throw again on a retry
+                injectedHandles.Add(handle);
+            }
+        }
+
+        private bool CanResolveAll(List<Type> types)
+        {
+            foreach (var type in types)
+                if (!_resolvedTypes.ContainsKey(type))
+                    return false;
+
+            return true;
+        }
+
+        public void AddMap(MapContext context, List<DeferredInjectionHandle> injectedHandles)
+        {
+            _mapContexts.Add(context.MapId, context);
+            AddBindingsFromMapContext(context);
+            UpdateChildrenRecursive(Children);
+
+            //Only now every layer below this one knows the new bindings
+            ProcessDeferredHandlesRecursive(this);
+            return;
+
+            //A child rebuilds from the whole chain instead of copying the new bindings, a binding of a child layer has to keep overriding the one of a parent
+            void UpdateChildrenRecursive(HashSet<InjectionLayer> children)
+            {
+                foreach (var child in children)
+                {
+                    child.RebuildResolvedTypes();
+                    UpdateChildrenRecursive(child.Children);
+                }
+            }
+
+            void ProcessDeferredHandlesRecursive(InjectionLayer layer)
+            {
+                layer.ProcessDeferredHandles(injectedHandles);
+                foreach (var child in layer.Children.ToArray()) ProcessDeferredHandlesRecursive(child);
+            }
+        }
+
+        public void RemoveMap(Guid mapId)
+        {
+            _mapContexts.Remove(mapId);
+            RebuildResolvedTypes();
+            UpdateChildrenRecursive(Children);
+            return;
+
+            void UpdateChildrenRecursive(HashSet<InjectionLayer> children)
+            {
+                foreach (var child in children)
+                {
+                    child.RebuildResolvedTypes();
+                    UpdateChildrenRecursive(child.Children);
+                }
+            }
+        }
+
+        private void AddBindingsFromMapContext(MapContext context)
+        {
+            _bindingCycleResults.Clear();
+
+            foreach (var binding in context.Bindings.Values)
+            {
+                _resolvedTypes[binding.InstanceType] = (context.MapId, binding.Id);
+                if (binding.Alias != null)
+                    foreach (var aliasType in binding.Alias.Types)
+                        _resolvedTypes[aliasType] = (context.MapId, binding.Id);
+            }
+        }
+
+        public void RebuildResolvedTypes()
+        {
+            _resolvedTypes.Clear();
+            _bindingCycleResults.Clear();
+
+            AggregateParentBindings(this);
+            return;
+
+            void AggregateParentBindings(InjectionLayer layer)
+            {
+                if (layer.Parent != null)
+                    AggregateParentBindings(layer.Parent);
+
+                foreach (var (_, mapContext) in layer._mapContexts) AddBindingsFromMapContext(mapContext);
+            }
+        }
+
+        public void Dispose()
+        {
+            if (IsDisposed) return;
+            IsDisposed = true;
+
+            foreach (var childLayer in Children.ToArray()) childLayer.Dispose();
+            foreach (var map in _mapContexts.Values.ToArray()) map.MapHandle.Dispose();
+            foreach (var injectionHandle in _deferredHandles.ToArray()) injectionHandle.Dispose();
+
+            _mapContexts.Clear();
+            _resolvedTypes.Clear();
+            _bindingCycleResults.Clear();
+            _deferredHandles.Clear();
+
+            Children.Clear();
+            Parent?.Children.Remove(this);
+        }
+
+        public bool CanResolve(Type type)
+        {
+            return _resolvedTypes.ContainsKey(type);
+        }
+    }
+}

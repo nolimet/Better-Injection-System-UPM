@@ -1,0 +1,107 @@
+{
+  "name": "com.nolimet.betterinjectionsystem",
+  "version": "0.1.0",
+  "displayName": "Better Injection System",
+  "description": "A strict, layered dependency injection system for Unity. Maps bind types on layers that can be torn down as a whole, injection is all-or-nothing, and a bundled Roslyn analyzer catches mistakes at compile time. Includes an Inspector window (Window > Better Injection System > Inspector) and step-by-step samples.",
+  "unity": "6000.0",
+  "license": "MIT",
+  "keywords": [
+    "dependency injection",
+    "di",
+    "ioc",
+    "injection",
+    "analyzer"
+  ],
+  "author": {
+    "name": "Jesse Stam",
+    "url": "https://github.com/nolimet"
+  },
+  "dependencies": {
+    "com.unity.modules.uielements": "1.0.0"
+  },
+  "documentationUrl": "https://github.com/nolimet/Better-Injection-System/blob/v0.1.0/README.md",
+  "changelogUrl": "https://github.com/nolimet/Better-Injection-System/releases/tag/v0.1.0",
+  "licensesUrl": "https://github.com/nolimet/Better-Injection-System/blob/v0.1.0/LICENSE.md",
+  "samples": [
+    {
+      "displayName": "01 Hello Injection",
+      "description": "A first map and injecting a MonoBehaviour.",
+      "path": "Samples~/01_Hello_Injection"
+    },
+    {
+      "displayName": "02 Alias Injection",
+      "description": "One instance injected as its own type, its base class and its interface with AsAll().",
+      "path": "Samples~/02_Alias_Injection"
+    },
+    {
+      "displayName": "03 Resolver",
+      "description": "Resolving a single value with ResolveHandle.",
+      "path": "Samples~/03_Resolver"
+    },
+    {
+      "displayName": "04 Factory Usage",
+      "description": "Factory bindings and transient instances.",
+      "path": "Samples~/04_Factory_Usage"
+    },
+    {
+      "displayName": "05 Lifetimes",
+      "description": "Singleton, transient and cached compared, resolved from a layer and from its child layer.",
+      "path": "Samples~/05_Lifetimes"
+    },
+    {
+      "displayName": "06 Pooling",
+      "description": "Renting instances from a pool with AsPooled(...).NonLazy() and returning them by disposing the handle.",
+      "path": "Samples~/06_Pooling"
+    },
+    {
+      "displayName": "07 Transient Disposal",
+      "description": "An IDisposable transient is disposed when its handle or injection is released.",
+      "path": "Samples~/07_Transient_Disposal"
+    },
+    {
+      "displayName": "08 Child Layers",
+      "description": "A child layer overrides a binding of its parent and still shares the parent's other bindings.",
+      "path": "Samples~/08_Child_Layers"
+    },
+    {
+      "displayName": "09 Scene Layer",
+      "description": "A MonoBehaviour installer that creates a named layer per scene and removes it when the scene unloads.",
+      "path": "Samples~/09_Scene_Layer"
+    },
+    {
+      "displayName": "10 Layer Teardown",
+      "description": "Disposing a layer unwinds its maps, resolved values and injected fields.",
+      "path": "Samples~/10_Layer_Teardown"
+    },
+    {
+      "displayName": "11 Scene References",
+      "description": "Binding scene objects and ScriptableObjects from the inspector with Bind(instance).",
+      "path": "Samples~/11_Scene_References"
+    },
+    {
+      "displayName": "12 Composing Maps",
+      "description": "AsAll().Except<T>(), UnBind<T>() in a derived map and a map that registers another map.",
+      "path": "Samples~/12_Composing_Maps"
+    },
+    {
+      "displayName": "13 All Or Nothing",
+      "description": "A failed injection leaves every field untouched.",
+      "path": "Samples~/13_All_Or_Nothing"
+    },
+    {
+      "displayName": "14 Cyclic Dependency",
+      "description": "A target whose [Inject] fields lead back to itself is rejected.",
+      "path": "Samples~/14_Cyclic_Dependency"
+    },
+    {
+      "displayName": "15 Putting It Together",
+      "description": "An application layer, a level layer and a pooled enemy spawner in one scene.",
+      "path": "Samples~/15_Putting_It_Together"
+    },
+    {
+      "displayName": "16 Deferred Injection",
+      "description": "An object injected once its map is registered later, a cancelled and a failed deferred injection.",
+      "path": "Samples~/16_Deferred_Injection"
+    }
+  ]
+}

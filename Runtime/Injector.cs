@@ -1,0 +1,128 @@
+﻿using System;
+using BetterInjectionSystem.Exceptions;
+using BetterInjectionSystem.Interfaces;
+using JetBrains.Annotations;
+
+namespace BetterInjectionSystem
+{
+    /// <summary>
+    /// Provides the main entry point and facade for registering dependency mappings, resolving dependencies, and performing field injection.
+    /// </summary>
+    [PublicAPI]
+    public static class Injector
+    {
+        internal static readonly DiContainer Container = new();
+
+        /// <summary>
+        /// Registers a new mapping in the dependency injection container.
+        /// This method allows adding a custom dependency map to the container, enabling custom binding and resolution logic for dependencies.
+        /// </summary>
+        /// <param name="map">The injection map to register. Cannot be null.</param>
+        /// <param name="layerHandle">The layer into which the map will be registered. Cannot be null.</param>
+        /// <returns>A handle to the registered injection map, which manages its lifecycle and allows for proper cleanup.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when <paramref name="map"/> or <paramref name="layerHandle"/> is <c>null</c>.</exception>
+        /// <exception cref="ExtinguishedHandleException">Thrown when <paramref name="layerHandle"/> has been extinguished.</exception>
+        /// <exception cref="InvalidOperationException">Thrown when the map defines no bindings.</exception>
+        /// <exception cref="InvalidBindingException">Thrown when a binding in the map is invalid.</exception>
+        /// <exception cref="AggregateException">Thrown when multiple exceptions occur during map construction or validation.</exception>
+        [MustUseReturnValue]
+        public static IInjectionMapHandle RegisterMap([NotNull] IInjectionMap map, [NotNull] IInjectionLayerHandle layerHandle) => Container.RegisterMap(map, layerHandle);
+
+        /// <summary>
+        /// Registers a new mapping in the dependency injection container.
+        /// This overload allows the registration of a new mapping using a type that implements the <see cref="IInjectionMap"/> interface.
+        /// The mapping is automatically instantiated and associated with the specified injection layer.
+        /// </summary>
+        /// <typeparam name="T">The type of the injection map to register. It must implement the <see cref="IInjectionMap"/> interface and have a parameterless constructor.</typeparam>
+        /// <param name="layerHandle">The layer into which the map will be registered. Cannot be null.</param>
+        /// <returns>A handle to the registered injection map, which manages its lifecycle and allows for proper cleanup.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when <paramref name="layerHandle"/> is <c>null</c>.</exception>
+        /// <exception cref="ExtinguishedHandleException">Thrown when <paramref name="layerHandle"/> has been extinguished.</exception>
+        /// <exception cref="InvalidOperationException">Thrown when the map defines no bindings.</exception>
+        /// <exception cref="InvalidBindingException">Thrown when a binding in the map is invalid.</exception>
+        /// <exception cref="AggregateException">Thrown when multiple exceptions occur during map construction or validation.</exception>
+        [MustUseReturnValue]
+        public static IInjectionMapHandle RegisterMap<T>([NotNull] IInjectionLayerHandle layerHandle) where T : IInjectionMap, new()
+            => RegisterMap(new T(), layerHandle);
+
+        /// <summary>
+        /// Resolves a dependency of the specified type from the dependency injection container and returns a handle for managing its lifecycle.
+        /// This method is particularly useful when explicit control over the resolved instance's lifetime is required.
+        /// </summary>
+        /// <typeparam name="T">The type of the dependency to resolve. Must be a class type.</typeparam>
+        /// <param name="layer">The layer or context from which the dependency should be resolved. Cannot be null.</param>
+        /// <returns>An instance handle of type <see cref="IInjectionInstanceHandle{T}"/> that provides access to the resolved dependency and manages its lifecycle.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when <paramref name="layer"/> is <c>null</c>.</exception>
+        /// <exception cref="ExtinguishedHandleException">Thrown when <paramref name="layer"/> has been extinguished.</exception>
+        /// <exception cref="ResolveFailedException">Thrown when a binding for type <typeparamref name="T"/> cannot be resolved in the specified layer hierarchy.</exception>
+        [MustDisposeResource]
+        public static IInjectionInstanceHandle<T> ResolveHandle<T>([NotNull] IInjectionLayerHandle layer) where T : class => Container.InstanceResolver.Resolve<T>(layer);
+
+        /// <summary>
+        /// Injects dependencies into the specified target object using the dependency injection container.
+        /// Resolves and assigns the required dependencies to the fields decorated with <see cref="Attributes.InjectAttribute"/> of the target object.
+        /// This method supports dependency injection into existing object instances to enable their functionality.
+        /// <para>
+        /// Injecting a target that has already been injected on <paramref name="layer"/> returns its existing handle.
+        /// A target whose <see cref="DeferInjection{T}"/> is still pending is not injected yet, so it throws like any target with missing bindings, and the deferred injection stays pending.
+        /// </para>
+        /// </summary>
+        /// <typeparam name="T">The type of the target object into which dependencies will be injected. Must be a class type.</typeparam>
+        /// <param name="target">The object instance into which dependencies will be injected. Cannot be null.</param>
+        /// <param name="layer">The injection layer handle indicating the scope or context for resolving dependencies. Cannot be null.</param>
+        /// <returns>An <see cref="IInjectedObjectHandle"/> that manages the lifecycle of the injected dependencies.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when <paramref name="target"/> or <paramref name="layer"/> is <c>null</c>.</exception>
+        /// <exception cref="ExtinguishedHandleException">Thrown when <paramref name="layer"/> has been extinguished.</exception>
+        /// <exception cref="InvalidInjectionTargetException">Thrown when <paramref name="target"/> is not a class or contains no fields decorated with <see cref="Attributes.InjectAttribute"/>.</exception>
+        /// <exception cref="AlreadyInjectedException">Thrown when <paramref name="target"/> has already been injected, or is pending a deferred injection, in a different layer.</exception>
+        /// <exception cref="CyclicDependencyException">Thrown when a cyclic dependency is detected in the dependency graph of <typeparamref name="T"/>.</exception>
+        /// <exception cref="InjectionFailedException">Thrown when one or more required dependencies cannot be resolved. Each failed field is listed as a <see cref="ResolveFailedException"/> in its inner exceptions.</exception>
+        [MustUseReturnValue]
+        public static IInjectedObjectHandle Inject<T>([NotNull] T target, [NotNull] IInjectionLayerHandle layer) where T : class => Container.ObjectResolver.Resolve(target, layer);
+
+        /// <summary>
+        /// Injects the target like <see cref="Inject{T}"/> when every <see cref="Attributes.InjectAttribute"/> field can be resolved, otherwise waits until it can.
+        /// <para>
+        /// When the fields can be resolved right away, the target is injected and <paramref name="callback"/> is invoked before this method returns.
+        /// Otherwise the injection is kept pending on <paramref name="layer"/>, nothing is set on the target until every field can be resolved.
+        /// Each time a map is registered on <paramref name="layer"/> or one of its parents, the pending injection is checked again.
+        /// Once all fields can be resolved, the target is injected and <paramref name="callback"/> is invoked.
+        /// </para>
+        /// <para>
+        /// A pending callback is invoked after the map registration that completed the injection has finished, outside the container lock and on the thread that registered the map.
+        /// The callback may therefore register maps, inject other objects or dispose handles itself.
+        /// </para>
+        /// <para>
+        /// Failures never escape the map registration that completed the injection. When a binding fails to create its instance, for instance a throwing factory,
+        /// the target is left untouched, the returned handle is extinguished and the exception is passed to <paramref name="onFailed"/> instead of invoking <paramref name="callback"/>.
+        /// Without <paramref name="onFailed"/>, or when it throws, the exception is logged instead (<c>Debug.LogException</c> in Unity, the console in .NET).
+        /// An exception thrown by <paramref name="callback"/> itself means the injection did succeed, it skips <paramref name="onFailed"/> and is logged directly.
+        /// This also applies when the target is injected right away, so this method always returns the handle.
+        /// </para>
+        /// <para>
+        /// Disposing the returned handle cancels a pending injection, or releases the injected fields like a handle from <see cref="Inject{T}"/>.
+        /// Disposing <paramref name="layer"/> cancels a pending injection without invoking <paramref name="callback"/>.
+        /// </para>
+        /// <para>
+        /// Deferring a target that is already pending on <paramref name="layer"/> returns the existing handle, <paramref name="callback"/> of this call is not invoked.
+        /// <see cref="Inject{T}"/> on a pending target throws an <see cref="InjectionFailedException"/>, and the deferred injection stays pending.
+        /// </para>
+        /// </summary>
+        /// <typeparam name="T">The type of the target object into which dependencies will be injected. Must be a class type.</typeparam>
+        /// <param name="target">The object instance into which dependencies will be injected. Cannot be null.</param>
+        /// <param name="layer">The layer the dependencies are resolved from, and on which the injection waits when it cannot be completed yet. Cannot be null.</param>
+        /// <param name="callback">Invoked once the target has been injected. Cannot be null.</param>
+        /// <param name="onFailed">Optional. Invoked instead of <paramref name="callback"/> when a pending injection fails while it is being completed. The failure is logged when omitted.</param>
+        /// <returns>An <see cref="IInjectedObjectHandle"/> for the injection, whether it was completed right away or is still pending.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when <paramref name="target"/>, <paramref name="layer"/> or <paramref name="callback"/> is <c>null</c>.</exception>
+        /// <exception cref="ExtinguishedHandleException">Thrown when <paramref name="layer"/> has been extinguished.</exception>
+        /// <exception cref="InvalidInjectionTargetException">Thrown when <paramref name="target"/> is not a class or contains no fields decorated with <see cref="Attributes.InjectAttribute"/>.</exception>
+        /// <exception cref="AlreadyInjectedException">Thrown when <paramref name="target"/> has already been injected, or is pending a deferred injection, in a different layer.</exception>
+        /// <exception cref="CyclicDependencyException">Thrown when a cyclic dependency is detected in the dependency graph of <typeparamref name="T"/>.</exception>
+        [MustUseReturnValue]
+        public static IInjectedObjectHandle DeferInjection<T>([NotNull] T target, [NotNull] IInjectionLayerHandle layer, [NotNull] Action callback, [CanBeNull] Action<Exception> onFailed = null) where T : class
+            => Container.ObjectResolver.DeferInjection(target, layer, callback, onFailed);
+
+        public static bool LayerContainsType<T>([NotNull] IInjectionLayerHandle layer) => Container.LayerContainsType(typeof(T), layer);
+    }
+}
