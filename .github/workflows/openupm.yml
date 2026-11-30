@@ -1,0 +1,37 @@
+name: Publish on OpenUPM
+
+# Asks OpenUPM to publish a version as soon as its GitHub release is published, and waits until it is installable.
+# OpenUPM only accepts this trigger from a tag push or a published release (the GitHub OIDC token says which event it
+# was), which is why it isn't a step of publish.yml, which runs on repository_dispatch. publish.yml publishes its
+# releases with RELEASE_TOKEN, since a release published with a workflow's own token doesn't start other workflows.
+#
+# OpenUPM tracks this repository with `trackingMode: githubRelease`: it publishes the signed tarball attached to the
+# release unchanged. Without this workflow it would still find the release, only later.
+
+on:
+  release:
+    types:
+      - published
+
+permissions:
+  id-token: write # OIDC token for the OpenUPM trigger
+  contents: read
+
+jobs:
+  openupm:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read package name
+        id: package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          name="$(gh api "repos/$GITHUB_REPOSITORY/contents/package.json?ref=$TAG" --jq .content | base64 -d | jq -r .name)"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: Publish on OpenUPM
+        uses: openupm/openupm-action@v1
+        with:
+          package: ${{ steps.package.outputs.name }}
+          tag: ${{ github.event.release.tag_name }}

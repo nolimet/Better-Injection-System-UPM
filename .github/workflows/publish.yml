@@ -10,19 +10,23 @@ name: Sign and publish
 # - packs it with Unity's UPM CLI, signed for the Unity organization, and checks the tarball holds the signature
 #   (package/.attestation.p7m) and the right name and version,
 # - commits, tags the commit `v<version>` and pushes both,
-# - creates a GitHub release for that tag with the signed tarball attached,
-# - asks OpenUPM to publish it and waits until it is installable. OpenUPM tracks this repository with
-#   `trackingMode: githubRelease`, so it publishes the signed tarball unchanged.
+# - creates a GitHub release for that tag with the signed tarball attached, as a draft, and publishes it once the
+#   tarball is attached. It is published with RELEASE_TOKEN rather than the workflow's own token: events caused by the
+#   workflow's own token don't start other workflows, and the `release: published` event has to start openupm.yml,
+#   which asks OpenUPM to publish the version. OpenUPM tracks this repository with `trackingMode: githubRelease`, so it
+#   publishes the signed tarball unchanged.
 #
 # Running it by hand (Actions > Sign and publish > Run workflow) with "dry run" set pulls the given source ref, packs,
 # signs and verifies it, and keeps the tarball as a workflow artifact, without pushing, releasing or contacting OpenUPM.
-# Without "dry run" it publishes the given ref like a dispatch; "notify OpenUPM" off skips the OpenUPM trigger, for
-# versions released before the package was registered there (OpenUPM picks them up from their releases later).
+# Without "dry run" it publishes the given ref like a dispatch; "notify OpenUPM" off publishes the release with the
+# workflow's own token, so openupm.yml doesn't run, for versions released before the package was registered there
+# (OpenUPM picks them up from their releases later).
 #
 # Needs the repository secrets:
 # - UPM_SERVICE_ACCOUNT_KEY_ID, UPM_SERVICE_ACCOUNT_KEY_SECRET: a Unity service account with package signing permission
 # - UPM_ORG_ID: the Unity organization id
 # - SOURCE_REPOSITORY_TOKEN: a fine-grained token for the source repository with "Contents: read-only"
+# - RELEASE_TOKEN: a fine-grained token for this repository with "Contents: read and write"
 
 on:
   repository_dispatch:
@@ -39,13 +43,12 @@ on:
         type: boolean
         default: true
       notify_openupm:
-        description: "Trigger OpenUPM after releasing (off to backfill versions before the package is registered)"
+        description: "Let the release trigger OpenUPM (off to backfill versions before the package is registered)"
         type: boolean
         default: true
 
 permissions:
   contents: write # push the mirrored package and create the release
-  id-token: write # OIDC token for the OpenUPM trigger
 
 # Two publications at once would both try to push the branch.
 concurrency:
@@ -64,13 +67,17 @@ jobs:
       UPM_SERVICE_ACCOUNT_KEY_SECRET: ${{ secrets.UPM_SERVICE_ACCOUNT_KEY_SECRET }}
       UPM_ORG_ID: ${{ secrets.UPM_ORG_ID }}
       SOURCE_REPOSITORY_TOKEN: ${{ secrets.SOURCE_REPOSITORY_TOKEN }}
+      RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+      NOTIFY_OPENUPM: ${{ github.event_name == 'repository_dispatch' || inputs.notify_openupm }}
       PUBLISH: ${{ github.event_name == 'repository_dispatch' || !inputs.dry_run }}
 
     steps:
       - name: Check secrets
         run: |
           missing=()
-          for name in UPM_SERVICE_ACCOUNT_KEY_ID UPM_SERVICE_ACCOUNT_KEY_SECRET UPM_ORG_ID SOURCE_REPOSITORY_TOKEN; do
+          names=(UPM_SERVICE_ACCOUNT_KEY_ID UPM_SERVICE_ACCOUNT_KEY_SECRET UPM_ORG_ID SOURCE_REPOSITORY_TOKEN)
+          if [ "$PUBLISH" = "true" ] && [ "$NOTIFY_OPENUPM" = "true" ]; then names+=(RELEASE_TOKEN); fi
+          for name in "${names[@]}"; do
             [ -n "${!name}" ] || missing+=("$name")
           done
           if [ "${#missing[@]}" -gt 0 ]; then
@@ -204,6 +211,8 @@ jobs:
           git push origin "HEAD:${GITHUB_REF_NAME}" "refs/tags/$TAG"
           echo "Published $VERSION as \`$TAG\`." >> "$GITHUB_STEP_SUMMARY"
 
+      # Created as a draft so the tarball is attached before the release is published: the `release: published` event
+      # starts openupm.yml, and OpenUPM downloads the asset right away.
       - name: Create GitHub release
         if: env.PUBLISH == 'true'
         env:
@@ -213,16 +222,17 @@ jobs:
           ARCHIVE: ${{ steps.signed.outputs.file }}
           PRERELEASE: ${{ steps.version.outputs.prerelease }}
         run: |
-          gh release create "$TAG" "$ARCHIVE" \
-            --verify-tag \
-            --title "$TAG" \
-            --notes "Signed Unity package $VERSION. Install it from OpenUPM, or with **Install package from tarball...** using the attached file." \
-            --prerelease="$PRERELEASE"
+          gh release create "$TAG" "$ARCHIVE"             --draft             --verify-tag             --title "$TAG"             --notes "Signed Unity package $VERSION. Install it from OpenUPM, or with **Install package from tarball...** using the attached file."             --prerelease="$PRERELEASE"
 
-      # OpenUPM also finds the tag on its own, the trigger only makes it happen right away and waits for the result.
-      - name: Publish on OpenUPM
-        if: env.PUBLISH == 'true' && (github.event_name == 'repository_dispatch' || inputs.notify_openupm)
-        uses: openupm/openupm-action@v1
-        with:
-          package: ${{ steps.version.outputs.name }}
-          tag: ${{ steps.version.outputs.tag }}
+      # Published with RELEASE_TOKEN, so the event starts openupm.yml. The workflow's own token for a backfill, which
+      # must not trigger OpenUPM.
+      - name: Publish GitHub release
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ env.NOTIFY_OPENUPM == 'true' && secrets.RELEASE_TOKEN || github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          gh release edit "$TAG" --draft=false
+          if [ "$NOTIFY_OPENUPM" = "true" ]; then
+            echo "Released $TAG, openupm.yml asks OpenUPM to publish it." >> "$GITHUB_STEP_SUMMARY"
+          fi
