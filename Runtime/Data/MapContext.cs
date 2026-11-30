@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 using BetterInjectionSystem.Interfaces;
 
 namespace BetterInjectionSystem.Data
@@ -42,16 +43,24 @@ namespace BetterInjectionSystem.Data
                 }
         }
 
+        /// <summary>
+        /// Releases the map. The bindings go first, in reverse order of binding, so a singleton is disposed while its own
+        /// <c>[Inject]</c> fields are still set. The handles that are left are released after that.
+        /// Every step runs even when an earlier one throws: a single failure is rethrown as is, several in an <see cref="AggregateException"/>.
+        /// </summary>
         public void Dispose()
         {
             IsDisposed = true;
+            List<Exception> exceptions = null;
 
-            foreach (var handle in InstanceHandles.Values) handle.Dispose();
-            foreach (var handle in InjectedFieldHandles.Values) handle.Dispose();
+            //Copied, a singleton that releases its own injection while it is disposed changes these collections
+            var bindings = new List<IBindData>(Bindings.Values);
+            for (var i = bindings.Count - 1; i >= 0; i--)
+                if (bindings[i] is IDisposable disposable)
+                    Run(disposable.Dispose, ref exceptions);
 
-            foreach (var binding in Bindings.Values)
-                if (binding is IDisposable disposable)
-                    disposable.Dispose();
+            foreach (var handle in new List<IInjectionInstanceHandle>(InstanceHandles.Values)) Run(handle.Dispose, ref exceptions);
+            foreach (var handle in new List<IInjectedFieldHandle>(InjectedFieldHandles.Values)) Run(handle.Dispose, ref exceptions);
 
             Bindings.Clear();
             InstanceHandles.Clear();
@@ -60,6 +69,22 @@ namespace BetterInjectionSystem.Data
             Map = null;
             MapHandle = null;
             LayerHandle = null;
+
+            if (exceptions == null) return;
+            if (exceptions.Count == 1) ExceptionDispatchInfo.Capture(exceptions[0]).Throw();
+            throw new AggregateException(exceptions);
+        }
+
+        private static void Run(Action release, ref List<Exception> exceptions)
+        {
+            try
+            {
+                release();
+            }
+            catch (Exception e)
+            {
+                (exceptions ??= new List<Exception>()).Add(e);
+            }
         }
     }
 }

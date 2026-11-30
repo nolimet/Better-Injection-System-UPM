@@ -273,6 +273,7 @@ namespace BetterInjectionSystem.Resolvers
                 if (!_diContainer.Maps.TryGetValue(pointer.MapId, out var mapContext)) return;
                 if (mapContext.IsDisposed) //Checking to see if the map is being disposed of. To avoid a double disposal and a very fun collection modified exception. Followed by a bleeding injection system
                 {
+                    var target = fieldHandle.Target;
                     try
                     {
                         if (fieldHandle is { BindingType: BindType.Transient, Instance: IDisposable disposableInstance })
@@ -280,8 +281,9 @@ namespace BetterInjectionSystem.Resolvers
                     }
                     finally
                     {
-                        fieldHandle.FieldInfo.SetValue(fieldHandle.Target, null);
+                        fieldHandle.FieldInfo.SetValue(target, null);
                         internalHandle.InternalDispose();
+                        ExtinguishWhenFullyReleased(target);
                     }
 
                     return;
@@ -310,12 +312,31 @@ namespace BetterInjectionSystem.Resolvers
             }
         }
 
+        /// <summary>
+        /// Extinguishes the object handle of <paramref name="target"/> once a released map has cleared the last of its fields.
+        /// A target with fields from a map that is still registered keeps its handle. Called under the container lock.
+        /// </summary>
+        private void ExtinguishWhenFullyReleased(object target)
+        {
+            if (target == null || !_injectedObjectHandles.TryGetValue(target, out var objectHandle)) return;
+
+            var internalObjectHandle = (IInternalInjectedObjectHandle)objectHandle;
+            foreach (var fieldHandle in internalObjectHandle.FieldHandles ?? Array.Empty<IInjectedFieldHandle>())
+                if (!fieldHandle.IsExtinguished)
+                    return;
+
+            _injectedObjectHandles.Remove(target);
+            internalObjectHandle.InternalDispose();
+        }
+
         private void ReleaseInjectedObject(IInjectedObjectHandle injectionHandle)
         {
             var internalHandle = (IInternalInjectedObjectHandle)injectionHandle;
             lock (_diContainer.SyncLock)
             {
-                if (!_injectedObjectHandles.ContainsKey(internalHandle.Target)) return;
+                //Kept, a map released while the fields are released can extinguish the handle, which clears its Target
+                var target = internalHandle.Target;
+                if (!_injectedObjectHandles.ContainsKey(target)) return;
 
                 List<Exception> caughtExceptions = null;
                 try
@@ -339,7 +360,7 @@ namespace BetterInjectionSystem.Resolvers
                 }
                 finally
                 {
-                    _injectedObjectHandles.Remove(internalHandle.Target);
+                    _injectedObjectHandles.Remove(target);
                     internalHandle.InternalDispose();
                 }
             }

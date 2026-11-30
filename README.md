@@ -90,9 +90,9 @@ fields, a map handle removes its bindings, a layer handle disposes the layer wit
 ### Lifetimes
 | Lifetime | Behaviour |
 |---|---|
-| `AsSingleton()` | One shared instance |
+| `AsSingleton()` | One shared instance, disposed (`IDisposable`) once when its map is released, never when a handle or injection is released |
 | `AsTransient()` | A new instance on every resolve, disposed (`IDisposable`) when its handle is released |
-| `AsCached()` | One instance per layer |
+| `AsCached()` | One instance per layer, disposed when that layer or the map is released |
 | `AsPooled(maxPoolSize, poolWarmup)` | Instances are rented from a pool and returned when their handle is released |
 | `.NonLazy()` | After `AsSingleton()` or `AsPooled()`: create the singleton or warm up the pool while registering, instead of on first use |
 
@@ -123,7 +123,7 @@ fields, a map handle removes its bindings, a layer handle disposes the layer wit
   to the type the layer binds to it, so a cycle that only exists through the bindings is found too, and the same target
   can be cyclic on one layer and fine on another that binds a different implementation.
 - **Reflection cache.** The injectable fields and the cycle check of a type are computed once and reused for every later
-  injection of that type, which makes injection 4.5 to 14 times faster (see the [benchmarks](https://github.com/nolimet/Better-Injection-System/blob/v0.1.0/Benchmark-tests/README.md)).
+  injection of that type, which makes injection 4.5 to 14 times faster (see the [benchmarks](https://github.com/nolimet/Better-Injection-System/blob/v0.1.1/Benchmark-tests/README.md)).
   The part of the cycle check that goes through interface or abstract fields depends on the layer, so each layer caches
   it per type and runs it again only after a map registered or removed on the layer or one of its parents changes its
   bindings.
@@ -169,6 +169,18 @@ using var map = Injector.RegisterMap<GameMap>(root);
 - **Releasing a handle cleans up after itself.** Injected fields are set back to `null`, transient instances are
   disposed and pooled instances go back to their pool.
 - **Disposing a map or layer** releases every handle that depends on it.
+- **An injection ends with the last map it depends on.** Releasing a map clears the fields it injected. Once released
+  maps have cleared every `[Inject]` field of a target, its injection handle (also a completed deferred one) is
+  extinguished and the target can be injected again. A target with a field from a map that is still registered keeps
+  its handle, with only the released map's fields set to `null`.
+- **The binding owns what it keeps.** Singletons, cached instances and idle pooled instances are disposed by their
+  binding when the map is released (or, for a cached instance, its layer), exactly once, however many handles were
+  open. Releasing a handle only disposes what that handle owns: its transient instance, or a pooled instance that no
+  longer fits in the pool. An instance bound with `Bind(instance)` is not created by the container and is never disposed by it.
+- **Releasing a map disposes its bindings first.** They are disposed in reverse order of binding, so a singleton still
+  has its `[Inject]` fields, including the ones from its own map, in its `Dispose`. The remaining handles and injected
+  fields of the map are released after that. When a `Dispose` throws, the rest of the map is still released and the map
+  handle is extinguished; one failure is rethrown as is, several together in an `AggregateException`.
 
 ### Errors
 Each failure has its own exception, documented on the method that throws it: `ResolveFailedException`,
@@ -179,7 +191,7 @@ Each failure has its own exception, documented on the method that throws it: `Re
 
 `BetterInjectionSystem.Analyzers` is a Roslyn analyzer that is shipped with the library. It reports mistakes in the
 editor and at build time, and removes compiler warnings that do not apply to injected fields. The
-[analyzer README](https://github.com/nolimet/Better-Injection-System/blob/v0.1.0/BetterInjectionSystem.Analyzers/README.md) goes through every rule in depth, with examples, the cases
+[analyzer README](https://github.com/nolimet/Better-Injection-System/blob/v0.1.1/BetterInjectionSystem.Analyzers/README.md) goes through every rule in depth, with examples, the cases
 each rule leaves to the runtime checks, and how to configure them.
 
 ### Rules
@@ -253,8 +265,8 @@ run also has the package as a `.tgz` artifact, which **+ > Install package from 
   their own copy in their folder, so any sample can be imported, and deleted, on its own.
 - **Documentation**: the Package Manager's **Documentation** link opens this README at the version's release tag.
   **Changelog** opens the version's release notes. `README.md` and `Documentation~/` (this README and the
-  [analyzer README](https://github.com/nolimet/Better-Injection-System/blob/v0.1.0/BetterInjectionSystem.Analyzers/README.md)) are in the package for offline reading, with their
-  relative links turned into links to GitHub. The [license](https://github.com/nolimet/Better-Injection-System/blob/v0.1.0/LICENSE.md) is shipped as `LICENSE.md`, and the
+  [analyzer README](https://github.com/nolimet/Better-Injection-System/blob/v0.1.1/BetterInjectionSystem.Analyzers/README.md)) are in the package for offline reading, with their
+  relative links turned into links to GitHub. The [license](https://github.com/nolimet/Better-Injection-System/blob/v0.1.1/LICENSE.md) is shipped as `LICENSE.md`, and the
   **Licenses** link opens it on GitHub. The export warns when the repository root has no `LICENSE`, `LICENSE.md` or
   `LICENSE.txt`, and then leaves the license out.
 - The tests are not part of the package. They run in the [validation project](#unity-validation-project).
@@ -271,7 +283,7 @@ dotnet run --project UnityExporter -- --package <directory> [--version 1.2.0] [-
 - `--source-ref` sets the git tag, branch or commit that the documentation links point to (default `master`).
 - The directory must be empty or hold an earlier export of the package. Everything in it except `.git` is replaced.
 - The hand-written fields of `package.json` (name, display name, description, minimum Unity version, license, author,
-  dependencies) are in [`UnityExporter/Package/package.json`](https://github.com/nolimet/Better-Injection-System/blob/v0.1.0/UnityExporter/Package/package.json). The exporter adds
+  dependencies) are in [`UnityExporter/Package/package.json`](https://github.com/nolimet/Better-Injection-System/blob/v0.1.1/UnityExporter/Package/package.json). The exporter adds
   the version, the documentation and changelog links and the samples.
 - The export fails when a sample folder is missing from the README's sample list, or the list names a folder that
   doesn't exist. It also fails, like the validation export, on code Unity can't compile.
@@ -284,22 +296,22 @@ maps on each layer and their bindings.
 `BetterInjectionSystem.Samples.Unity` contains small, self contained examples. Each folder has a README with how to set
 the sample up in a scene, the expected console output and a walkthrough of the code. Each sample is meant to be run on
 its own in an empty scene.
-1. [**Hello Injection**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.0/BetterInjectionSystem.Samples.Unity/01_Hello_Injection/README.md): a first map and injecting a `MonoBehaviour`.
-2. [**Alias Injection**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.0/BetterInjectionSystem.Samples.Unity/02_Alias_Injection/README.md): one instance injected as its own type, its base class and its interface with `AsAll()`.
-3. [**Resolver**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.0/BetterInjectionSystem.Samples.Unity/03_Resolver/README.md): resolving a single value with `ResolveHandle`.
-4. [**Factory Usage**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.0/BetterInjectionSystem.Samples.Unity/04_Factory_Usage/README.md): factory bindings and transient instances.
-5. [**Lifetimes**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.0/BetterInjectionSystem.Samples.Unity/05_Lifetimes/README.md): singleton, transient and cached compared, resolved from a layer and from its child layer.
-6. [**Pooling**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.0/BetterInjectionSystem.Samples.Unity/06_Pooling/README.md): renting instances from a pool with `AsPooled(...).NonLazy()` and returning them by disposing the handle.
-7. [**Transient Disposal**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.0/BetterInjectionSystem.Samples.Unity/07_Transient_Disposal/README.md): an `IDisposable` transient is disposed when its handle or injection is released.
-8. [**Child Layers**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.0/BetterInjectionSystem.Samples.Unity/08_Child_Layers/README.md): a child layer overrides a binding of its parent and still shares the parent's other bindings.
-9. [**Scene Layer**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.0/BetterInjectionSystem.Samples.Unity/09_Scene_Layer/README.md): a `MonoBehaviour` installer that creates a named layer per scene and removes it when the scene unloads.
-10. [**Layer Teardown**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.0/BetterInjectionSystem.Samples.Unity/10_Layer_Teardown/README.md): disposing a layer unwinds its maps, resolved values and injected fields.
-11. [**Scene References**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.0/BetterInjectionSystem.Samples.Unity/11_Scene_References/README.md): binding scene objects and `ScriptableObject`s from the inspector with `Bind(instance)`.
-12. [**Composing Maps**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.0/BetterInjectionSystem.Samples.Unity/12_Composing_Maps/README.md): `AsAll().Except<T>()`, `UnBind<T>()` in a derived map and a map that registers another map.
-13. [**All Or Nothing**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.0/BetterInjectionSystem.Samples.Unity/13_All_Or_Nothing/README.md): a failed injection leaves every field untouched.
-14. [**Cyclic Dependency**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.0/BetterInjectionSystem.Samples.Unity/14_Cyclic_Dependency/README.md): a target whose `[Inject]` fields lead back to itself is rejected.
-15. [**Putting It Together**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.0/BetterInjectionSystem.Samples.Unity/15_Putting_It_Together/README.md): an application layer, a level layer and a pooled enemy spawner in one scene.
-16. [**Deferred Injection**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.0/BetterInjectionSystem.Samples.Unity/16_Deferred_Injection/README.md): an object injected once its map is registered later, a cancelled and a failed deferred injection.
+1. [**Hello Injection**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.1/BetterInjectionSystem.Samples.Unity/01_Hello_Injection/README.md): a first map and injecting a `MonoBehaviour`.
+2. [**Alias Injection**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.1/BetterInjectionSystem.Samples.Unity/02_Alias_Injection/README.md): one instance injected as its own type, its base class and its interface with `AsAll()`.
+3. [**Resolver**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.1/BetterInjectionSystem.Samples.Unity/03_Resolver/README.md): resolving a single value with `ResolveHandle`.
+4. [**Factory Usage**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.1/BetterInjectionSystem.Samples.Unity/04_Factory_Usage/README.md): factory bindings and transient instances.
+5. [**Lifetimes**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.1/BetterInjectionSystem.Samples.Unity/05_Lifetimes/README.md): singleton, transient and cached compared, resolved from a layer and from its child layer.
+6. [**Pooling**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.1/BetterInjectionSystem.Samples.Unity/06_Pooling/README.md): renting instances from a pool with `AsPooled(...).NonLazy()` and returning them by disposing the handle.
+7. [**Transient Disposal**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.1/BetterInjectionSystem.Samples.Unity/07_Transient_Disposal/README.md): an `IDisposable` transient is disposed when its handle or injection is released.
+8. [**Child Layers**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.1/BetterInjectionSystem.Samples.Unity/08_Child_Layers/README.md): a child layer overrides a binding of its parent and still shares the parent's other bindings.
+9. [**Scene Layer**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.1/BetterInjectionSystem.Samples.Unity/09_Scene_Layer/README.md): a `MonoBehaviour` installer that creates a named layer per scene and removes it when the scene unloads.
+10. [**Layer Teardown**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.1/BetterInjectionSystem.Samples.Unity/10_Layer_Teardown/README.md): disposing a layer unwinds its maps, resolved values and injected fields.
+11. [**Scene References**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.1/BetterInjectionSystem.Samples.Unity/11_Scene_References/README.md): binding scene objects and `ScriptableObject`s from the inspector with `Bind(instance)`.
+12. [**Composing Maps**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.1/BetterInjectionSystem.Samples.Unity/12_Composing_Maps/README.md): `AsAll().Except<T>()`, `UnBind<T>()` in a derived map and a map that registers another map.
+13. [**All Or Nothing**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.1/BetterInjectionSystem.Samples.Unity/13_All_Or_Nothing/README.md): a failed injection leaves every field untouched.
+14. [**Cyclic Dependency**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.1/BetterInjectionSystem.Samples.Unity/14_Cyclic_Dependency/README.md): a target whose `[Inject]` fields lead back to itself is rejected.
+15. [**Putting It Together**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.1/BetterInjectionSystem.Samples.Unity/15_Putting_It_Together/README.md): an application layer, a level layer and a pooled enemy spawner in one scene.
+16. [**Deferred Injection**](https://github.com/nolimet/Better-Injection-System/blob/v0.1.1/BetterInjectionSystem.Samples.Unity/16_Deferred_Injection/README.md): an object injected once its map is registered later, a cancelled and a failed deferred injection.
 
 ### Unity validation project
 A lightweight Unity project in `UnityValidation/` for testing the Unity lifecycle, the test runner and the integration:
@@ -313,7 +325,7 @@ A lightweight Unity project in `UnityValidation/` for testing the Unity lifecycl
 
 ## Benchmarks
 
-Performance is measured with BenchmarkDotNet in `Benchmark-tests`. See its [README](https://github.com/nolimet/Better-Injection-System/blob/v0.1.0/Benchmark-tests/README.md) for how
+Performance is measured with BenchmarkDotNet in `Benchmark-tests`. See its [README](https://github.com/nolimet/Better-Injection-System/blob/v0.1.1/Benchmark-tests/README.md) for how
 to run them and what they measure.
 
 ## Public API
@@ -355,4 +367,4 @@ and pull request against `master`:
 
 ## License
 
-BetterInjectionSystem is released under the [MIT License](https://github.com/nolimet/Better-Injection-System/blob/v0.1.0/LICENSE.md).
+BetterInjectionSystem is released under the [MIT License](https://github.com/nolimet/Better-Injection-System/blob/v0.1.1/LICENSE.md).

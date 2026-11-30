@@ -53,7 +53,8 @@ namespace BetterInjectionSystem.Resolvers
                 {
                     try
                     {
-                        if (internalHandle.Instance is IDisposable disposable)
+                        //Only the instances a handle owns. Singletons and cached instances belong to their binding, which disposes them once when the map is released
+                        if (internalHandle is { BindingType: BindType.Transient or BindType.Pooled, Instance: IDisposable disposable })
                             disposable.Dispose();
                     }
                     finally

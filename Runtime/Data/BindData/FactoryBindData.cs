@@ -74,8 +74,6 @@ namespace BetterInjectionSystem.Data.BindData
 
             lock (_lock)
             {
-                if (_instance is IDisposable disposableInstance) disposableInstance.Dispose();
-
                 if (_cachedInstances.Remove(layerId, out var instance))
                     if (instance is IDisposable disposable)
                         disposable.Dispose();
@@ -147,10 +145,17 @@ namespace BetterInjectionSystem.Data.BindData
 
         #endregion
 
+        /// <summary>
+        /// Called when the map of this binding is released. The binding owns the instances it created and keeps: the singleton,
+        /// the cached instances and the idle pooled instances are disposed here, and only here.
+        /// </summary>
         public void Dispose()
         {
             lock (_lock)
             {
+                if (_instance is IDisposable disposableSingleton) disposableSingleton.Dispose();
+                _instance = null;
+
                 if (_cachedInstances != null)
                 {
                     foreach (var instance in _cachedInstances.Values)

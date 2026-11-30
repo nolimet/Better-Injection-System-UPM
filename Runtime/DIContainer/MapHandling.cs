@@ -141,10 +141,16 @@ namespace BetterInjectionSystem
                 }
                 finally
                 {
-                    bindingContext.Dispose();
-
-                    Maps.Remove(internalMapHandle.Id);
-                    internalMapHandle.InternalDispose();
+                    try
+                    {
+                        bindingContext.Dispose();
+                    }
+                    finally
+                    {
+                        //Also when disposing an instance threw, the map is gone either way
+                        Maps.Remove(internalMapHandle.Id);
+                        internalMapHandle.InternalDispose();
+                    }
                 }
             }
         }
