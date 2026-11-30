@@ -59,7 +59,7 @@ var score = handle.GetInstance();
 Every call returns a handle. Disposing the handle undoes what the call did: an injection handle clears the injected
 fields, a map handle removes its bindings, a layer handle disposes the layer with everything in it.
 
-**How it works**: the [explainers in `Documentation/`](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Documentation~/README.md) go through the mental model behind the
+**How it works**: the [explainers in `Documentation/`](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.1/Documentation~/README.md) go through the mental model behind the
 system (layers, maps, lifetimes, handles, deferred injection, the fallback resolver, Unity patterns) and the mistakes
 that come up most, written for people and AI agents new to the code. The Unity package and the Unity export ship them
 in a `Documentation~` folder, which Unity doesn't import.
@@ -249,7 +249,7 @@ Each failure has its own exception, documented on the method that throws it: `Re
 
 `BetterInjectionSystem.Analyzers` is a Roslyn analyzer that is shipped with the library. It reports mistakes in the
 editor and at build time, and removes compiler warnings that do not apply to injected fields. The
-[analyzer README](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Documentation~/Analyzers.md) goes through every rule in depth, with examples, the cases
+[analyzer README](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.1/Documentation~/Analyzers.md) goes through every rule in depth, with examples, the cases
 each rule leaves to the runtime checks, and how to configure them.
 
 ### Rules
@@ -348,9 +348,9 @@ A package installed from git isn't signed, only the tarball is. The signed `.tgz
   their own copy in their folder, so any sample can be imported, and deleted, on its own.
 - **Documentation**: the Package Manager's **Documentation** link opens this README at the version's release tag.
   **Changelog** opens the version's release notes. `README.md` and `Documentation~/` (this README, the
-  [analyzer README](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Documentation~/Analyzers.md) and the [explainers](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Documentation~/README.md)) are in
+  [analyzer README](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.1/Documentation~/Analyzers.md) and the [explainers](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.1/Documentation~/README.md)) are in
   the package for offline reading, with their relative links turned into links to GitHub (the explainers keep their
-  links to each other). The [license](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/LICENSE.md) is shipped as `LICENSE.md`, and the
+  links to each other). The [license](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.1/LICENSE.md) is shipped as `LICENSE.md`, and the
   **Licenses** link opens it on GitHub. The export warns when the repository root has no `LICENSE`, `LICENSE.md` or
   `LICENSE.txt`, and then leaves the license out.
 - The tests are not part of the package. They run in the [validation project](#unity-validation-project).
@@ -384,23 +384,23 @@ maps on each layer and their bindings.
 `BetterInjectionSystem.Samples.Unity` contains small, self contained examples. Each folder has a README with how to set
 the sample up in a scene, the expected console output and a walkthrough of the code. Each sample is meant to be run on
 its own in an empty scene.
-1. [**Hello Injection**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/01_Hello_Injection/README.md): a first map and injecting a `MonoBehaviour`.
-2. [**Alias Injection**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/02_Alias_Injection/README.md): one instance injected as its own type, its base class and its interface with `AsAll()`.
-3. [**Resolver**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/03_Resolver/README.md): resolving a single value with `ResolveHandle`.
-4. [**Factory Usage**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/04_Factory_Usage/README.md): factory bindings and transient instances.
-5. [**Lifetimes**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/05_Lifetimes/README.md): singleton, transient and cached compared, resolved from a layer and from its child layer.
-6. [**Pooling**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/06_Pooling/README.md): renting instances from a pool with `AsPooled(...).NonLazy()` and returning them by disposing the handle.
-7. [**Transient Disposal**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/07_Transient_Disposal/README.md): an `IDisposable` transient is disposed when its handle or injection is released.
-8. [**Child Layers**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/08_Child_Layers/README.md): a child layer overrides a binding of its parent and still shares the parent's other bindings.
-9. [**Scene Layer**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/09_Scene_Layer/README.md): a `MonoBehaviour` installer that creates a named layer per scene and removes it when the scene unloads.
-10. [**Layer Teardown**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/10_Layer_Teardown/README.md): disposing a layer unwinds its maps, resolved values and injected fields.
-11. [**Scene References**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/11_Scene_References/README.md): binding scene objects and `ScriptableObject`s from the inspector with `Bind(instance)`.
-12. [**Composing Maps**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/12_Composing_Maps/README.md): `AsAll().Except<T>()`, `UnBind<T>()` in a derived map and a map that registers another map.
-13. [**All Or Nothing**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/13_All_Or_Nothing/README.md): a failed injection leaves every field untouched.
-14. [**Cyclic Dependency**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/14_Cyclic_Dependency/README.md): a target whose `[Inject]` fields lead back to itself is rejected.
-15. [**Putting It Together**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/15_Putting_It_Together/README.md): an application layer, a level layer and a pooled enemy spawner in one scene.
-16. [**Deferred Injection**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/16_Deferred_Injection/README.md): an object injected once its map is registered later, a cancelled and a failed deferred injection.
-17. [**Fallback Resolver**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/17_Fallback_Resolver/README.md): an old service locator plugged in as fallback resolver while migrating its services to maps.
+1. [**Hello Injection**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.1/Samples~/01_Hello_Injection/README.md): a first map and injecting a `MonoBehaviour`.
+2. [**Alias Injection**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.1/Samples~/02_Alias_Injection/README.md): one instance injected as its own type, its base class and its interface with `AsAll()`.
+3. [**Resolver**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.1/Samples~/03_Resolver/README.md): resolving a single value with `ResolveHandle`.
+4. [**Factory Usage**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.1/Samples~/04_Factory_Usage/README.md): factory bindings and transient instances.
+5. [**Lifetimes**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.1/Samples~/05_Lifetimes/README.md): singleton, transient and cached compared, resolved from a layer and from its child layer.
+6. [**Pooling**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.1/Samples~/06_Pooling/README.md): renting instances from a pool with `AsPooled(...).NonLazy()` and returning them by disposing the handle.
+7. [**Transient Disposal**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.1/Samples~/07_Transient_Disposal/README.md): an `IDisposable` transient is disposed when its handle or injection is released.
+8. [**Child Layers**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.1/Samples~/08_Child_Layers/README.md): a child layer overrides a binding of its parent and still shares the parent's other bindings.
+9. [**Scene Layer**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.1/Samples~/09_Scene_Layer/README.md): a `MonoBehaviour` installer that creates a named layer per scene and removes it when the scene unloads.
+10. [**Layer Teardown**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.1/Samples~/10_Layer_Teardown/README.md): disposing a layer unwinds its maps, resolved values and injected fields.
+11. [**Scene References**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.1/Samples~/11_Scene_References/README.md): binding scene objects and `ScriptableObject`s from the inspector with `Bind(instance)`.
+12. [**Composing Maps**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.1/Samples~/12_Composing_Maps/README.md): `AsAll().Except<T>()`, `UnBind<T>()` in a derived map and a map that registers another map.
+13. [**All Or Nothing**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.1/Samples~/13_All_Or_Nothing/README.md): a failed injection leaves every field untouched.
+14. [**Cyclic Dependency**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.1/Samples~/14_Cyclic_Dependency/README.md): a target whose `[Inject]` fields lead back to itself is rejected.
+15. [**Putting It Together**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.1/Samples~/15_Putting_It_Together/README.md): an application layer, a level layer and a pooled enemy spawner in one scene.
+16. [**Deferred Injection**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.1/Samples~/16_Deferred_Injection/README.md): an object injected once its map is registered later, a cancelled and a failed deferred injection.
+17. [**Fallback Resolver**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.1/Samples~/17_Fallback_Resolver/README.md): an old service locator plugged in as fallback resolver while migrating its services to maps.
 
 ### Unity validation project
 A lightweight Unity project in `UnityValidation/` for testing the Unity lifecycle, the test runner and the integration:
@@ -427,54 +427,72 @@ Every public member of the library is listed in `BetterInjectionSystem/PublicAPI
 
 ## Continuous integration
 
-GitHub Actions (`.github/workflows`) runs on GitHub-hosted runners, every workflow except the release on each push to
-and pull request against `master`:
+GitHub Actions (`.github/workflows`) runs on GitHub-hosted runners. Every check is a job of one workflow, so a push or
+pull request shows a single run:
 
-- **Unit tests** (`unit-tests.yml`): `Unit-Tests` on `net9.0`, `net10.0` and `net11.0`, with the `.trx` results as artifacts.
-- **Modern .NET compile** (`modern-dotnet.yml`): builds the library itself for `net10.0` and `net11.0` instead of
-  `netstandard2.1` (`-p:CompatTargetFramework=net10.0`), as Unity 7 compiles the sources against a modern .NET base
-  library. A library type whose name clashes with a type that only exists there (such as
-  `System.Collections.Generic.ReferenceEqualityComparer`) is an ambiguous reference in that build, so it fails here
-  rather than in Unity.
-- **Unity export up to date** (`unity-export.yml`): runs `UnityExporter` and fails when the result differs from the
-  checked-in `UnityValidation/Assets`, so a change can't be merged without regenerating the export. No Unity editor
-  is needed. Line endings are ignored, and for the rebuilt analyzer DLLs, whose bytes differ on every build, only
-  added or removed files count. It also exports the [Unity package](#unity-package), so a change that breaks the
-  package fails here and not when deploying.
-- **Code coverage** (`coverage.yml`): line and branch coverage per project (`BetterInjectionSystem`,
-  `BetterInjectionSystem.Analyzers`) on the run's summary page, with the HTML report as an artifact. Statistics only,
-  it never fails the build.
-- **Docs links** (`docs-links.yml`): checks every relative link, `#anchor` and external URL in the Markdown files
-  (not the generated copies in `UnityValidation`). Also runs every Monday, as external pages can disappear. Rate
-  limited (429) and temporarily unavailable (503) responses count as fine, since github.com sends 503 to Actions
-  runners for pages that exist. The package's OpenUPM page is skipped until OpenUPM lists the package.
+- **CI** (`ci.yml`): runs on each push to and pull request against `master`, in stages so a broken build stops early:
+  ```
+  Stage 1   Compile (.NET 10, .NET 11)                       Docs links
+  Stage 2   Unit tests (.NET 9, .NET 10 + coverage, .NET 11)     (independent, runs alongside)
+            Unity export up to date
+  ```
+  - **Compile** builds the library itself for `net10.0` and `net11.0` instead of `netstandard2.1`
+    (`-p:CompatTargetFramework=net10.0`), as Unity 7 compiles the sources against a modern .NET base library. A
+    library type whose name clashes with a type that only exists there (such as
+    `System.Collections.Generic.ReferenceEqualityComparer`) is an ambiguous reference in that build, so it fails here
+    rather than in Unity. It's the fastest check, and the stage 2 jobs only start once it passed.
+  - **Unit tests** run `Unit-Tests` on `net9.0`, `net10.0` and `net11.0`, with the `.trx` results as artifacts. The
+    `net10.0` run also measures line and branch coverage per project (`BetterInjectionSystem`,
+    `BetterInjectionSystem.Analyzers`) and shows it on the run's summary page, with the HTML report as an artifact.
+    Coverage is a statistic, it never fails the build.
+  - **Unity export up to date** runs `UnityExporter` and fails when the result differs from the checked-in
+    `UnityValidation/Assets`, so a change can't be merged without regenerating the export. No Unity editor is needed.
+    Line endings are ignored, and for the rebuilt analyzer DLLs, whose bytes differ on every build, only added or
+    removed files count. It also exports the [Unity package](#unity-package), so a change that breaks the package fails
+    here and not when deploying.
+  - **Docs links** checks every relative link, `#anchor` and external URL in the Markdown files (not the generated
+    copies in `UnityValidation`). It depends on external sites, so it doesn't hold up the other jobs, but it fails the
+    run like any other check. It also runs on its own every Monday, as external pages can disappear. Rate limited (429)
+    and temporarily unavailable (503) responses count as fine, since github.com sends 503 to Actions runners for pages
+    that exist. The package's OpenUPM page is skipped until OpenUPM lists the package.
+
+  Releases call the same workflow (`workflow_call`) and only go ahead when every job passes on the commit being
+  released. A new check belongs in `ci.yml` as another job.
 - **Release** (`release.yml`): pushing a tag `v<major>.<minor>.<patch>` (or `v1.2.0-preview.1` for a prerelease)
-  runs the tests, packs the NuGet package (the library with the analyzer bundled, version taken from the tag), zips the
+  first runs CI on the tagged commit. Only when every job passes does it pack the NuGet package (the library with the analyzer bundled, version taken from the tag), zips the
   Unity export (library, editor tooling and samples with their `.meta` files) and creates a GitHub release with both
   attached and notes generated since the previous `v*` tag. The package is pushed to nuget.org only when the `NUGET_API_KEY` repository secret
-  is set.
-- **Unity package** (`unity-package.yml`): on the same `v*` tags, or started by hand with a version, first runs the
-  unit tests and the modern .NET compile (the two workflows above, reused with `workflow_call`) on the same commit, and
-  only when both pass exports the
+  is set. Once the release succeeded, it runs the Unity package workflow.
+- **Unity package** (`unity-package.yml`): called by the release once it succeeded, or started by hand with a version.
+  A manual run first runs CI on that commit itself, and nothing happens unless every job passes. It
+  exports the
   [Unity package](#unity-package) into a worktree of the `upm` branch, with its documentation links pointing at the
   public mirror (`--public-repository`). It replaces the previous version there, commits, tags the commit
   `upm/v<version>` and pushes both (the first run creates the branch), and uploads the unsigned package as a `.tgz`
-  artifact. It fails when the `upm/v<version>` tag already exists. It then sends the public repository
-  [Better-Injection-System-UPM](https://github.com/nolimet/Better-Injection-System-UPM) a `repository_dispatch` event
-  (`unity-package`, with the version and the tag), which needs the secret `UPM_MIRROR_TOKEN` (a fine-grained token for
-  that repository with "Contents: read and write"). A manual run with **dry run** only exports and uploads the artifact.
-- **Sign and publish** (`publish.yml` in the public repository): on that event, pulls the `upm/v<version>` tag (with
+  artifact. It fails when the `upm/v<version>` tag already exists. It then starts the **Sign and publish** workflow of
+  the public repository [Better-Injection-System-UPM](https://github.com/nolimet/Better-Injection-System-UPM)
+  (`workflow_dispatch`, with the tag and the version), using the secret `UPM_MIRROR_TOKEN`: a fine-grained token for
+  that repository with only "Actions: read and write". It can start the public repository's workflows, but can't change
+  its files, tags or releases; everything there is written by the public repository's own workflow. A manual run with
+  **dry run** only exports and uploads the artifact.
+- **Sign and publish** (`publish.yml` in the public repository): started that way, pulls the `upm/v<version>` tag (with
   the secret `SOURCE_REPOSITORY_TOKEN`, a fine-grained token for this repository with "Contents: read-only"), packs and
   signs it with Unity's UPM CLI (`upm pack --organization-id`, secrets `UPM_SERVICE_ACCOUNT_KEY_ID`,
   `UPM_SERVICE_ACCOUNT_KEY_SECRET` and `UPM_ORG_ID`) and checks that the tarball holds the signature
   (`.attestation.p7m`) and the right name and version. It then replaces its default branch with the package, tags the
-  commit `v<version>`, creates a release with the signed tarball attached, and triggers OpenUPM with
-  [`openupm/openupm-action`](https://github.com/openupm/openupm-action), waiting until the version is published.
+  commit `v<version>` and creates a release with the signed tarball attached. The release is created as a draft and
+  published once the tarball is attached, with the secret `RELEASE_TOKEN` (a fine-grained token for the public
+  repository with "Contents: read and write"): a release published with a workflow's own token doesn't start other
+  workflows.
+- **Publish on OpenUPM** (`openupm.yml` in the public repository): on that published release, triggers OpenUPM with
+  [`openupm/openupm-action`](https://github.com/openupm/openupm-action) and waits until the version is published.
+  OpenUPM only accepts this trigger from a tag push or a published release, not from the `workflow_dispatch` that
+  starts the sign and publish workflow, hence the separate workflow.
   OpenUPM tracks the public repository with the metadata in
   `UnityExporter/Package/openupm.yml` (`trackingMode: githubRelease`), so it
-  publishes the signed release asset unchanged. Run by hand, it signs any branch or tag of the `upm` branch as a dry
-  run, keeping the tarball as an artifact.
+  publishes the signed release asset unchanged, and also finds releases on its own, only later. The sign and publish
+  workflow run by hand signs any branch or tag of the `upm` branch as a dry run, keeping the tarball as an artifact.
 
 ## License
 
-BetterInjectionSystem is released under the [MIT License](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/LICENSE.md).
+BetterInjectionSystem is released under the [MIT License](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.1/LICENSE.md).
