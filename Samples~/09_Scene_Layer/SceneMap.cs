@@ -5,7 +5,7 @@ namespace BetterInjectionSystem.Samples.Unity._09_Scene_Layer
 {
     // Place one in every scene. It runs before the other scripts, so the layer exists before anyone looks it up.
     [DefaultExecutionOrder(-1000)]
-    public class SceneInstaller : MonoBehaviour, IInjectionMap
+    public class SceneMap : MonoBehaviour, IInjectionMap
     {
         public const string LayerName = "Scene";
 
@@ -29,7 +29,7 @@ namespace BetterInjectionSystem.Samples.Unity._09_Scene_Layer
 
         private void OnDestroy()
         {
-            // Unloading the scene destroys the installer, which removes the map and the layer.
+            // Unloading the scene destroys the map component, which removes the map and the layer.
             // The next scene starts with a fresh layer, and so a fresh ScoreService.
             _mapHandle.Dispose();
             _sceneLayer.Dispose();

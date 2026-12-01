@@ -25,8 +25,11 @@ var mapHandle = Injector.RegisterMap<GameMap>(layer);    // or RegisterMap(new G
 - A map may register other maps from `Construct` (`Injector.RegisterMap(...)`), for example a base map plus extras.
 - `UnBind<T>()` removes a binding added earlier in the same `Construct`, which is useful in a derived map that overrides
   `Construct` and calls the base first.
-- A `MonoBehaviour` can be its own map (it implements `IInjectionMap` and registers `this`). That's the usual installer
-  pattern, see [Unity patterns](09-Unity-Patterns.md).
+- Write one class per map, with its settings in its constructor or fields. Don't build maps from delegates (a generic
+  map that takes construct and deconstruct actions) outside unit tests, see
+  [Common mistakes](10-Common-Mistakes.md#maps-built-from-delegates-action-maps).
+- A `MonoBehaviour` can be its own map (it implements `IInjectionMap` and registers `this`). That's the usual way to
+  give a map inspector settings and scene references, see [Unity patterns](09-Unity-Patterns.md).
 
 ## The three ways to bind
 
@@ -49,9 +52,9 @@ There are three ways to give a bound object its dependencies:
 
 ```csharp
 // 1. A factory that passes them in. The map itself is injected first, or creates them in Construct.
-public class LevelInstaller : MonoBehaviour, IInjectionMap
+public class LevelMap : MonoBehaviour, IInjectionMap
 {
-    [Inject] private readonly SoundEffects _sounds;   // the installer is injected from the parent layer first
+    [Inject] private readonly SoundEffects _sounds;   // the map is injected from the parent layer first
 
     public void Construct(DiContainer container)
     {

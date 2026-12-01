@@ -17,9 +17,9 @@ namespace BetterInjectionSystem.Samples.Unity._15_Putting_It_Together
 
         private void Start()
         {
-            if (!InjectionLayerManager.TryGetLayer(LevelInstaller.LayerName, out _levelLayer))
+            if (!InjectionLayerManager.TryGetLayer(LevelMap.LayerName, out _levelLayer))
             {
-                Debug.LogError($"No '{LevelInstaller.LayerName}' layer, add a {nameof(LevelInstaller)} to the scene");
+                Debug.LogError($"No '{LevelMap.LayerName}' layer, add a {nameof(LevelMap)} to the scene");
                 return;
             }
 

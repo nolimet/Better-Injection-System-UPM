@@ -33,7 +33,69 @@ Only fields are injected. Constructors with parameters only work through a facto
 | `container.Resolve<Foo>()` | `using var h = Injector.ResolveHandle<Foo>(layer); h.GetInstance()` |
 | `container.Inject(obj)` | `var handle = Injector.Inject(obj, layer)`, and dispose it later |
 | sub-container / scope | `InjectionLayerManager.AddLayer(parent, name)` |
-| installer | a class implementing `IInjectionMap`, registered with `Injector.RegisterMap` |
+| installer (registers bindings once) | a map: a class implementing `IInjectionMap`, registered with `Injector.RegisterMap` |
+
+### Maps built from delegates ("action maps")
+
+```csharp
+// Don't: one generic map type that runs whatever construct and deconstruct actions it is given
+public sealed class ActionMap : IInjectionMap
+{
+    private readonly Action<DiContainer> _construct;
+    private readonly Action _deconstruct;
+
+    public ActionMap(Action<DiContainer> construct, Action deconstruct) => (_construct, _deconstruct) = (construct, deconstruct);
+
+    public void Construct(DiContainer container) => _construct(container);
+    public void Deconstruct() => _deconstruct();
+}
+
+GameObject root = null;
+var map = Injector.RegisterMap(new ActionMap(
+    container => { root = new GameObject("World"); container.Bind<ScoreService>().AsSingleton(); },
+    () => Object.Destroy(root)), layer);
+```
+
+Outside unit tests this is bad practice, don't write them. In a test, a delegate map is a fine way to set up a few
+bindings inline. In application code a map is the unit you register, remove, compose and inspect, and a delegate map
+throws away everything that makes it one:
+
+- **Every map is the same type.** The [Inspector window](09-Unity-Patterns.md#the-package), `RegisterMap<T>()` and
+  error messages identify a map by its type, so they all say `ActionMap` and nothing tells you which bindings came from
+  where.
+- **The bindings and the state hide in closures.** What a layer binds can no longer be read from one class, and the
+  state the map needs (the GameObject created in one lambda and destroyed in the other) is shared between two delegates
+  through a captured variable instead of living in a field.
+- **It can't be composed.** Nothing can derive from it, so a derived map that calls the base `Construct` and
+  `UnBind<T>()`s what it replaces ([Maps and bindings](03-Maps-And-Bindings.md#a-map)) is impossible.
+- **`Deconstruct` becomes an optional argument.** The cleanup that belongs next to `Construct` is easy to leave out.
+
+Write one class per map. Settings come in through its constructor (or serialized fields, for a map component), and
+the state of one registration lives in its fields:
+
+```csharp
+public sealed class WorldMap : IInjectionMap
+{
+    private readonly WorldSettings _settings;
+    private GameObject _root;
+
+    public WorldMap(WorldSettings settings) => _settings = settings;
+
+    public void Construct(DiContainer container)
+    {
+        _root = new GameObject("World");
+        container.Bind(_settings).AsSingleton();
+        container.Bind<ScoreService>().AsSingleton();
+    }
+
+    public void Deconstruct() => Object.Destroy(_root);
+}
+
+var map = Injector.RegisterMap(new WorldMap(settings), layer);
+```
+
+A new instance per registration keeps one registration's state apart from another's, so the same map type can be
+registered on several layers.
 
 ### Binding without a lifetime
 
@@ -81,9 +143,9 @@ Resolving from a parent layer never sees bindings registered on a child. If a le
 inject it from the level layer. Injecting it from the root fails, or silently gets the root's binding instead of the
 level's override.
 
-### Injecting before the installer ran
+### Injecting before the map is registered
 
-In Unity, a component's `Awake` can run before the installer's `Awake`. Give installers an early
+In Unity, a component's `Awake` can run before the `Awake` of the map component it depends on. Give map components an early
 `[DefaultExecutionOrder]`, or use `Injector.DeferInjection`.
 
 ### Using an instance after releasing its handle

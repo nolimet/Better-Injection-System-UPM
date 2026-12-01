@@ -1,6 +1,6 @@
 {
   "name": "com.nolimet.betterinjectionsystem",
-  "version": "0.2.0",
+  "version": "0.2.2",
   "displayName": "Better Injection System",
   "description": "A strict, layered dependency injection system for Unity. Maps bind types on layers that can be torn down as a whole, injection is all-or-nothing, and a bundled Roslyn analyzer catches mistakes at compile time. Includes an Inspector window (Window > Better Injection System > Inspector) and step-by-step samples.",
   "unity": "6000.0",
@@ -19,9 +19,9 @@
   "dependencies": {
     "com.unity.modules.uielements": "1.0.0"
   },
-  "documentationUrl": "https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/README.md",
-  "changelogUrl": "https://github.com/nolimet/Better-Injection-System-UPM/releases/tag/v0.2.0",
-  "licensesUrl": "https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/LICENSE.md",
+  "documentationUrl": "https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.2/README.md",
+  "changelogUrl": "https://github.com/nolimet/Better-Injection-System-UPM/releases/tag/v0.2.2",
+  "licensesUrl": "https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.2/LICENSE.md",
   "samples": [
     {
       "displayName": "01 Hello Injection",
@@ -65,7 +65,7 @@
     },
     {
       "displayName": "09 Scene Layer",
-      "description": "A MonoBehaviour installer that creates a named layer per scene and removes it when the scene unloads.",
+      "description": "A MonoBehaviour map that creates a named layer per scene and removes it when the scene unloads.",
       "path": "Samples~/09_Scene_Layer"
     },
     {

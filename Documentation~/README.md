@@ -1,7 +1,7 @@
 # Better Injection System: how it works
 
 These pages explain how the injection system works and why, for people and AI agents working on code that uses it. The
-[main README](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/README.md) is the reference that lists every feature. These pages build the mental model behind it and
+[main README](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.2/README.md) is the reference that lists every feature. These pages build the mental model behind it and
 point out the mistakes that come up most.
 
 The Unity package ships these pages in its hidden `Documentation~` folder. Unity doesn't import folders ending in `~`,
@@ -30,6 +30,9 @@ here, and their habits often lead to wrong code. The rules that matter most:
    `InjectionFailedException` lists every missing field.
 8. **Never dispose the root layer handle.** It throws. `InjectionLayerManager.ClearRootLayer()` resets everything.
 9. **`[Inject]` fields are `readonly` and have no initializer.** The analyzer enforces both (BIS012, BIS003).
+10. **One class per map.** Outside unit tests, never a generic map built from construct and deconstruct delegates (an "action map"): every
+    map then has the same type in the Inspector and in errors, and its bindings and state hide in closures. See
+    [Common mistakes](10-Common-Mistakes.md#maps-built-from-delegates-action-maps).
 
 ## Pages
 
@@ -42,12 +45,12 @@ here, and their habits often lead to wrong code. The rules that matter most:
 6. [Deferred injection](06-Deferred-Injection.md): injecting objects whose bindings show up later.
 7. [Handles and teardown](07-Handles-And-Teardown.md): what disposing each handle undoes, and in what order.
 8. [Fallback resolver](08-Fallback-Resolver.md): bridging to an older injection system while migrating away from it.
-9. [Unity patterns](09-Unity-Patterns.md): installers, scene layers, `MonoBehaviour` targets, execution order.
+9. [Unity patterns](09-Unity-Patterns.md): map components, scene layers, `MonoBehaviour` targets, execution order.
 10. [Common mistakes](10-Common-Mistakes.md): wrong code that looks right, with the fix.
 
 ## Further reading
 
-- [Main README](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/README.md): every feature and its exact behavior, including what throws.
-- [Analyzer rules](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Documentation~/Analyzers.md): each BIS rule with examples.
-- [Samples](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/README.md#samples): one small Unity sample per feature, each with its own README.
+- [Main README](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.2/README.md): every feature and its exact behavior, including what throws.
+- [Analyzer rules](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.2/Documentation~/Analyzers.md): each BIS rule with examples.
+- [Samples](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.2/README.md#samples): one small Unity sample per feature, each with its own README.
 - The XML docs on `Injector` and `InjectionLayerManager` describe each method and its exceptions.

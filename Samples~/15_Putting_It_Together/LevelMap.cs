@@ -6,7 +6,7 @@ namespace BetterInjectionSystem.Samples.Unity._15_Putting_It_Together
 {
     // Creates the level layer as a child of the root layer, so the level can use the application services as well
     [DefaultExecutionOrder(-1000)]
-    public class LevelInstaller : MonoBehaviour, IInjectionMap
+    public class LevelMap : MonoBehaviour, IInjectionMap
     {
         public const string LayerName = "Level";
 
@@ -24,7 +24,7 @@ namespace BetterInjectionSystem.Samples.Unity._15_Putting_It_Together
             var root = InjectionLayerManager.GetRootLayer();
             _levelLayer = InjectionLayerManager.AddLayer(root, LayerName);
 
-            // The installer is injected itself first, so its factory can pass the sound effects on to every enemy
+            // The map is injected itself first, so its factory can pass the sound effects on to every enemy
             _injectionHandle = Injector.Inject(this, root);
             _mapHandle = Injector.RegisterMap(this, _levelLayer);
         }

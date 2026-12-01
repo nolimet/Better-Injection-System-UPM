@@ -3,7 +3,7 @@
 A Roslyn analyzer that ships with BetterInjectionSystem. It reports mistakes in the editor and at build time that would
 otherwise only show up at runtime, or not at all, and it removes compiler warnings that don't apply to injected fields.
 
-The [main README](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/README.md#analyzer-features) has the short overview. This page goes through every rule: what it
+The [main README](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.2/README.md#analyzer-features) has the short overview. This page goes through every rule: what it
 reports, why, an example that triggers it with the fix, and what it deliberately leaves to the runtime checks.
 
 - [Configuring severities](#configuring-severities)
@@ -31,9 +31,6 @@ dotnet_diagnostic.BIS012.severity = none
 
 A single occurrence can be silenced with `#pragma warning disable BIS004` / `#pragma warning restore BIS004`. The
 suppressions (BISS001, BISS002) can't be configured per id; they only ever remove compiler warnings on `[Inject]` fields.
-
-The repository's own tests lower BIS004–BIS009, BIS013 and BIS014 to suggestions (`Unit-Tests/.editorconfig`), because tests discard handles
-on purpose and rely on the root layer being cleared after each test.
 
 ---
 

@@ -5,7 +5,7 @@ namespace BetterInjectionSystem.Samples.Unity._15_Putting_It_Together
 {
     // Registers the application wide services on the root layer, before any level is set up
     [DefaultExecutionOrder(-2000)]
-    public class AppInstaller : MonoBehaviour, IInjectionMap
+    public class AppMap : MonoBehaviour, IInjectionMap
     {
         private IInjectionMapHandle _mapHandle;
 

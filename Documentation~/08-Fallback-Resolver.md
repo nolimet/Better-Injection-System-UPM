@@ -67,6 +67,6 @@ extinguished. A later registration starts with a clean list of types.
 - `CanResolve` is called often, also just to check whether an injection could complete, so keep it cheap and free of
   side effects.
 
-See the [Fallback Resolver sample](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/Samples~/17_Fallback_Resolver/README.md).
+See the [Fallback Resolver sample](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.2/Samples~/17_Fallback_Resolver/README.md).
 
 Next: [Unity patterns](09-Unity-Patterns.md).

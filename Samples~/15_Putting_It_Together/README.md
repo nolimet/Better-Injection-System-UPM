@@ -8,8 +8,8 @@ services on, and a pooled enemy spawner.
 ## Setup
 
 1. Create an empty scene.
-2. Add an empty GameObject with the **AppInstaller** component.
-3. Add an empty GameObject with the **LevelInstaller** component (optionally change **Max Enemies**).
+2. Add an empty GameObject with the **AppMap** component.
+3. Add an empty GameObject with the **LevelMap** component (optionally change **Max Enemies**).
 4. Add an empty GameObject with the **EnemySpawner** component (optionally change **Spawn Interval** and
    **Max Enemy Lifetime**).
 5. Press Play.
@@ -30,11 +30,11 @@ The enemies are defeated in random order and the numbers repeat, because they co
 
 ## Walkthrough
 
-- **Application layer:** `AppInstaller` (execution order -2000) binds `SoundEffects` on the root layer as
+- **Application layer:** `AppMap` (execution order -2000) binds `SoundEffects` on the root layer as
   `AsSingleton().NonLazy()`, so it's loaded at startup instead of halfway through the first level.
-- **Level layer:** `LevelInstaller` (execution order -1000) creates a named `"Level"` layer under the root. Because it's
+- **Level layer:** `LevelMap` (execution order -1000) creates a named `"Level"` layer under the root. Because it's
   a child of the root, the level can use the application services too.
-- **Injecting the installer itself:** the installer first gets `SoundEffects` injected from the root, then registers
+- **Injecting the map itself:** the map first gets `SoundEffects` injected from the root, then registers
   itself as the level's map. Its factory `() => new Enemy(_sounds, _score)` hands those services to every enemy
   through the constructor.
 - **Pooled enemies:** enemies are bound `AsPooled(_maxEnemies, _maxEnemies).NonLazy()`, so the whole pool is created
@@ -42,12 +42,12 @@ The enemies are defeated in random order and the numbers repeat, because they co
 - **Spawner:** `EnemySpawner` looks up the level layer by name and injects the `LevelScore`. Every `Fight()` rents an
   enemy with `using var enemy = ResolveHandle<Enemy>(...)`. When the coroutine ends the handle is released and the enemy
   goes back to the pool.
-- **Ending the level:** when the level installer is destroyed it disposes the level layer. That releases the score,
+- **Ending the level:** when the level map is destroyed it disposes the level layer. That releases the score,
   the pool and everything injected from that layer. The application layer and its sound effects stay.
 
 ## Files
 
-- `AppInstaller.cs`: the application-wide services.
-- `LevelInstaller.cs`: the level layer, its score and the enemy pool.
+- `AppMap.cs`: the application-wide services.
+- `LevelMap.cs`: the level layer, its score and the enemy pool.
 - `EnemySpawner.cs`: spawns and defeats enemies until the level is complete.
 - `GameServices.cs`: `SoundEffects`, `LevelScore` and `Enemy`.

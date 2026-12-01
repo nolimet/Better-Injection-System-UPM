@@ -1,13 +1,15 @@
 # Unity patterns
 
-## Installers
+## Map components
 
-An installer is a `MonoBehaviour` that is also an `IInjectionMap`. It registers itself and removes itself when
+A map is not an installer: it isn't run once to fill a container, it's registered on a layer and stays there, with
+its bindings and everything resolved from them, until its handle is disposed. A map component is a `MonoBehaviour`
+that is also an `IInjectionMap`, so its lifetime follows the GameObject: it registers itself and removes itself when
 destroyed:
 
 ```csharp
 [DefaultExecutionOrder(-2000)]   // before anything that injects from this layer
-public class AppInstaller : MonoBehaviour, IInjectionMap
+public class AppMap : MonoBehaviour, IInjectionMap
 {
     [SerializeField] private GameSettings _settings;   // a ScriptableObject assigned in the inspector
 
@@ -27,7 +29,7 @@ public class AppInstaller : MonoBehaviour, IInjectionMap
 }
 ```
 
-- **Execution order matters.** `Inject` throws when a binding isn't registered yet. Give installers an early
+- **Execution order matters.** `Inject` throws when a binding isn't registered yet. Give map components an early
   `[DefaultExecutionOrder]`, or use [deferred injection](06-Deferred-Injection.md) for objects that may wake up first.
 - **Components can't be created by the container.** `Bind<T>()` needs `new T()`, which doesn't work for a
   `MonoBehaviour`. Bind scene objects and assets as instances with `Bind(instance).AsSingleton()`.
@@ -37,7 +39,7 @@ public class AppInstaller : MonoBehaviour, IInjectionMap
 Give each scene (or level) its own child layer, so everything it registers and injects goes away with it:
 
 ```csharp
-public class SceneInstaller : MonoBehaviour, IInjectionMap
+public class SceneMap : MonoBehaviour, IInjectionMap
 {
     [SerializeField] private string _layerName = "Scene";
     private IInjectionLayerHandle _layer;
@@ -89,7 +91,7 @@ start with old maps.
 
 ## The package
 
-- Install from OpenUPM, a git URL or a tarball (see the [main README](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.0/README.md#unity-package)).
+- Install from OpenUPM, a git URL or a tarball (see the [main README](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.2/README.md#unity-package)).
 - The analyzer ships as a DLL in the package and runs in every assembly that references `BetterInjectionSystem`.
 - **Window > Better Injection System > Inspector** shows the live layers, maps and bindings.
 - The samples can be imported from the Package Manager, one by one.

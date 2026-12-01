@@ -14,10 +14,10 @@ namespace BetterInjectionSystem.Samples.Unity._09_Scene_Layer
 
         private void Start()
         {
-            // Looked up by name, so the coin needs no reference to the installer
-            if (!InjectionLayerManager.TryGetLayer(SceneInstaller.LayerName, out var sceneLayer))
+            // Looked up by name, so the coin needs no reference to the map
+            if (!InjectionLayerManager.TryGetLayer(SceneMap.LayerName, out var sceneLayer))
             {
-                Debug.LogError($"No '{SceneInstaller.LayerName}' layer, add a {nameof(SceneInstaller)} to the scene");
+                Debug.LogError($"No '{SceneMap.LayerName}' layer, add a {nameof(SceneMap)} to the scene");
                 return;
             }
 
