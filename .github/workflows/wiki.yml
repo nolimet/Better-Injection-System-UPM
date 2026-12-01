@@ -1,0 +1,141 @@
+name: Publish wiki
+
+# Replaces this repository's wiki with the pages the source repository deployed as `wiki/v<version>` (UnityExporter
+# --wiki, see its README). publish.yml calls it once a version is published; run it by hand (Actions > Publish wiki >
+# Run workflow) to publish or republish the wiki of a version.
+#
+# GitHub only creates a wiki's git repository once a first page has been saved in the web UI.
+#
+# There is deliberately no actions/checkout: it stores this repository's token as an auth header in the git config,
+# which git would then also send to the (private) source repository instead of SOURCE_REPOSITORY_TOKEN.
+#
+# Needs the repository secret SOURCE_REPOSITORY_TOKEN: a fine-grained token for the source repository with
+# "Contents: read-only". The wiki is pushed with this workflow's own token (contents: write).
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: "Package version whose wiki to publish"
+        required: true
+        type: string
+    secrets:
+      SOURCE_REPOSITORY_TOKEN:
+        required: true
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Package version whose wiki to publish, e.g. 1.2.0"
+        required: true
+
+permissions:
+  contents: write # push the wiki
+
+# Two runs at once would both try to push the wiki.
+concurrency:
+  group: wiki
+  cancel-in-progress: false
+
+env:
+  SOURCE_REPOSITORY: nolimet/Better-Injection-System
+
+jobs:
+  wiki:
+    name: Publish wiki
+    runs-on: ubuntu-latest
+
+    env:
+      VERSION: ${{ inputs.version }}
+      SOURCE_REPOSITORY_TOKEN: ${{ secrets.SOURCE_REPOSITORY_TOKEN }}
+      WIKI_TOKEN: ${{ github.token }}
+
+    steps:
+      - name: Check input and secret
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::'$VERSION' is not <major>.<minor>.<patch>[-prerelease]."
+            exit 1
+          fi
+          if [ -z "$SOURCE_REPOSITORY_TOKEN" ]; then
+            echo "::error::Missing repository secret SOURCE_REPOSITORY_TOKEN."
+            exit 1
+          fi
+          {
+            echo "WIKI_TAG=wiki/v$VERSION"
+            echo "SOURCE_URL=https://x-access-token:${SOURCE_REPOSITORY_TOKEN}@github.com/${SOURCE_REPOSITORY}.git"
+            echo "WIKI_URL=https://x-access-token:${WIKI_TOKEN}@github.com/${GITHUB_REPOSITORY}.wiki.git"
+            echo "PAGES_DIR=$RUNNER_TEMP/pages"
+            echo "WIKI_DIR=$RUNNER_TEMP/wiki"
+          } >> "$GITHUB_ENV"
+
+      # Exit code 2 means the tag doesn't exist (a version deployed before the wiki export); anything else is an error,
+      # most likely a token that can't read the source repository.
+      - name: Find wiki pages of ${{ inputs.version }}
+        id: tag
+        run: |
+          status=0
+          git ls-remote --exit-code --tags "$SOURCE_URL" "refs/tags/$WIKI_TAG" > /dev/null || status=$?
+          case "$status" in
+            0) echo "found=true" >> "$GITHUB_OUTPUT" ;;
+            2) echo "::warning::$SOURCE_REPOSITORY has no tag $WIKI_TAG, the wiki is left as it is."
+               echo "found=false" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::Can't read $SOURCE_REPOSITORY (git exit code $status). Check SOURCE_REPOSITORY_TOKEN."
+               exit 1 ;;
+          esac
+
+      - name: Pull wiki pages
+        if: steps.tag.outputs.found == 'true'
+        run: |
+          git clone --quiet --depth 1 --branch "$WIKI_TAG" "$SOURCE_URL" "$PAGES_DIR"
+          rm -rf "$PAGES_DIR/.git"
+
+      # The wiki is replaced as a whole, so an empty or partial export must not get there.
+      - name: Check wiki pages
+        if: steps.tag.outputs.found == 'true'
+        run: |
+          for page in Home.md _Sidebar.md _Footer.md; do
+            if [ ! -s "$PAGES_DIR/$page" ]; then
+              echo "::error::$WIKI_TAG has no $page."
+              exit 1
+            fi
+          done
+          echo "$WIKI_TAG holds $(find "$PAGES_DIR" -maxdepth 1 -name '*.md' | wc -l) pages."
+
+      - name: Clone wiki
+        if: steps.tag.outputs.found == 'true'
+        run: |
+          if ! git clone --quiet "$WIKI_URL" "$WIKI_DIR"; then
+            echo "::error::Can't clone the wiki of $GITHUB_REPOSITORY. If it has no pages yet, save a first page in the web UI, GitHub only creates its git repository then."
+            exit 1
+          fi
+
+      - name: Replace wiki pages
+        if: steps.tag.outputs.found == 'true'
+        run: rsync -a --delete --exclude '.git' "$PAGES_DIR/" "$WIKI_DIR/"
+
+      - name: Commit wiki
+        id: commit
+        if: steps.tag.outputs.found == 'true'
+        working-directory: ${{ runner.temp }}/wiki
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add --all
+          if git diff --cached --quiet; then
+            echo "The wiki already holds the pages of $VERSION."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git commit --quiet -m "Documentation $VERSION"
+          git show --stat --format= HEAD
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Push wiki
+        if: steps.commit.outputs.changed == 'true'
+        working-directory: ${{ runner.temp }}/wiki
+        run: |
+          if ! git push --quiet origin HEAD; then
+            echo "::error::Pushing the wiki was refused. If the workflow's own token can't push wikis, set WIKI_TOKEN to a fine-grained token with \"Contents: read and write\" (e.g. RELEASE_TOKEN)."
+            exit 1
+          fi
+          echo "Updated the [wiki](https://github.com/${GITHUB_REPOSITORY}/wiki) to $VERSION." >> "$GITHUB_STEP_SUMMARY"

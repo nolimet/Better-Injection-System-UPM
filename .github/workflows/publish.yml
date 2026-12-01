@@ -4,7 +4,7 @@ name: Sign and publish
 # its `Unity package` workflow deploys every version to its `upm` branch, tags it `upm/v<version>` and then starts this
 # workflow (workflow_dispatch) with that tag and the version. The token it uses for that only has "Actions: read and
 # write" on this repository: it can start workflows here, but can't change the repository's contents or releases.
-# Everything written here is written by this workflow with its own token and RELEASE_TOKEN.
+# Everything written here is written by this workflow with its own token and RELEASE_TOKEN, and by wiki.yml.
 #
 # For each run this workflow:
 # - pulls the tag from the source repository and replaces this repository's default branch with it (the files under
@@ -16,7 +16,10 @@ name: Sign and publish
 #   tarball is attached. It is published with RELEASE_TOKEN rather than the workflow's own token: events caused by the
 #   workflow's own token don't start other workflows, and the `release: published` event has to start openupm.yml,
 #   which asks OpenUPM to publish the version. OpenUPM tracks this repository with `trackingMode: githubRelease`, so it
-#   publishes the signed tarball unchanged.
+#   publishes the signed tarball unchanged,
+# - then, in a job of its own (Wiki), calls wiki.yml, which replaces the wiki with the version's pages (the source
+#   repository's `wiki/v<version>`). A failing wiki shows apart from the release, and wiki.yml can be run by hand
+#   for that version.
 #
 # Running it by hand (Actions > Sign and publish > Run workflow) with "dry run" set pulls the given source ref, packs,
 # signs and verifies it, and keeps the tarball as a workflow artifact, without pushing, releasing or contacting OpenUPM.
@@ -64,6 +67,8 @@ env:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
 
     env:
       UPM_SERVICE_ACCOUNT_KEY_ID: ${{ secrets.UPM_SERVICE_ACCOUNT_KEY_ID }}
@@ -233,28 +238,13 @@ jobs:
           if [ "$NOTIFY_OPENUPM" = "true" ]; then
             echo "Released $TAG, openupm.yml asks OpenUPM to publish it." >> "$GITHUB_STEP_SUMMARY"
           fi
-      # The wiki pages of this version, deployed by the source repository as `wiki/v<version>`. A version without that
-      # tag leaves the wiki as it is. GitHub only creates the wiki's git repository once a first page was saved in the UI.
-      - name: Publish wiki
-        if: env.PUBLISH == 'true'
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-          WIKI_TOKEN: ${{ github.token }}
-        run: |
-          source="https://x-access-token:${SOURCE_REPOSITORY_TOKEN}@github.com/${SOURCE_REPOSITORY}.git"
-          wiki_tag="wiki/v$VERSION"
-          if ! git ls-remote --exit-code --tags "$source" "refs/tags/$wiki_tag" > /dev/null; then
-            echo "::warning::$SOURCE_REPOSITORY has no $wiki_tag, the wiki is left as it is."
-            exit 0
-          fi
-          git clone --quiet --depth 1 --branch "$wiki_tag" "$source" "$RUNNER_TEMP/wiki-source"
-          git clone --quiet "https://x-access-token:${WIKI_TOKEN}@github.com/${GITHUB_REPOSITORY}.wiki.git" "$RUNNER_TEMP/wiki"
-          rsync -a --delete --exclude '.git' "$RUNNER_TEMP/wiki-source/" "$RUNNER_TEMP/wiki/"
-          cd "$RUNNER_TEMP/wiki"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add --all
-          if git diff --cached --quiet; then echo "Wiki unchanged."; exit 0; fi
-          git commit -m "Documentation $VERSION"
-          git push origin HEAD
-          echo "Updated the [wiki](https://github.com/${GITHUB_REPOSITORY}/wiki) to $VERSION." >> "$GITHUB_STEP_SUMMARY"
+
+  wiki:
+    name: Wiki
+    needs: publish
+    if: ${{ !inputs.dry_run }}
+    uses: ./.github/workflows/wiki.yml
+    with:
+      version: ${{ needs.publish.outputs.version }}
+    secrets:
+      SOURCE_REPOSITORY_TOKEN: ${{ secrets.SOURCE_REPOSITORY_TOKEN }}
