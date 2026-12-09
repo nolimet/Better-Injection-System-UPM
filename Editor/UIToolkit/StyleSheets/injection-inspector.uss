@@ -1,0 +1,9 @@
+/* Injection Inspector. The window loads this sheet, which pulls in the others:
+   bis-variables.uss holds the values worth tweaking (colors, sizes), bis-components.uss the window and the elements every tab uses,
+   and each tab has its own sheet for what only it shows. Class names are the UssClassName constants of the element and tab classes. */
+
+@import url("bis-variables.uss");
+@import url("bis-components.uss");
+@import url("bis-layers-tab.uss");
+@import url("bis-injections-tab.uss");
+@import url("bis-fallback-tab.uss");

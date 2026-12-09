@@ -29,6 +29,7 @@ namespace BetterInjectionSystem.Resolvers
                     //Lazy like any other handle, the fallback resolver is only asked for the instance by GetInstance
                     var pointer = new BindingPointer(Guid.Empty, Guid.Empty, internalLayerHandle.Id);
                     IInjectionInstanceHandle<T> handle = new SingleValueHandle<T>(ReleaseInstance, BindType.Fallback, _ => _diContainer.ResolveFromFallback(layer, typeof(T)), pointer);
+                    _diContainer.MarkChanged();
                     var internalHandle = (IInternalInjectionHandle)handle;
                     _instanceHandles[internalHandle.Id] = handle;
                     _diContainer.Fallback.InstanceHandles.Add(internalHandle.Id, handle);
@@ -40,7 +41,14 @@ namespace BetterInjectionSystem.Resolvers
                 {
                     var bindingData = _diContainer.Maps[ids.map][ids.binding];
                     var pointer = new BindingPointer(ids.binding, ids.map, internalLayerHandle.Id);
-                    IInjectionInstanceHandle<T> handle = new SingleValueHandle<T>(ReleaseInstance, bindingData.BindType, bindingData.GetInstance, pointer);
+                    //Creating the instance can change what the binding holds (a singleton, cached or pooled instance), which the inspector shows
+                    IInjectionInstanceHandle<T> handle = new SingleValueHandle<T>(ReleaseInstance, bindingData.BindType, layerId =>
+                    {
+                        var instance = bindingData.GetInstance(layerId);
+                        _diContainer.MarkChanged();
+                        return instance;
+                    }, pointer);
+                    _diContainer.MarkChanged();
                     var internalHandle = (IInternalInjectionHandle)handle;
                     _instanceHandles[internalHandle.Id] = handle;
                     _diContainer.Maps[ids.map].InstanceHandles.Add(internalHandle.Id, handle);
@@ -58,6 +66,7 @@ namespace BetterInjectionSystem.Resolvers
 
             lock (_diContainer.SyncLock)
             {
+                _diContainer.MarkChanged();
                 if (internalHandle.BindingType == BindType.Fallback)
                 {
                     ReleaseFallbackInstance(internalHandle);
@@ -130,6 +139,7 @@ namespace BetterInjectionSystem.Resolvers
         internal void ForceReleaseFallbackInstance(IInjectionInstanceHandle handle)
         {
             var internalHandle = (IInternalInjectionInstanceHandle)handle;
+            _diContainer.MarkChanged();
             _diContainer.Fallback.InstanceHandles.Remove(internalHandle.Id);
             _instanceHandles.Remove(internalHandle.Id);
             internalHandle.InternalDispose();

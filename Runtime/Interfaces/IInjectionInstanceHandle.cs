@@ -37,7 +37,12 @@ namespace BetterInjectionSystem.Interfaces
         FieldInfo FieldInfo { get; }
         object Target { get; }
         BindType BindingType { get; }
+
+        /// <summary>The current value of the field, which user code may have reassigned since the injection.</summary>
         object Instance { get; }
+
+        /// <summary>The instance the field was set to by the injection, <c>null</c> once the handle is released. Only for diagnostics, compared with <see cref="Instance"/>.</summary>
+        object InjectedInstance { get; }
     }
 
     internal interface IInternalInjectionLayerHandle : IInjectionMapHandle, IInternalInjectionHandle

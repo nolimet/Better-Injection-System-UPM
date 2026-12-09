@@ -54,8 +54,7 @@ namespace BetterInjectionSystem.Analyzers.Rules
 
                 var compilation = start.Compilation;
                 // Only built when a target without [Inject] fields is found, most compilations never need it.
-                var typesDeclaringInjectFields = new Lazy<ImmutableArray<INamedTypeSymbol>>(
-                    () => CollectTypesDeclaringInjectFields(compilation.Assembly.GlobalNamespace, injectAttribute));
+                var typesDeclaringInjectFields = new Lazy<ImmutableArray<INamedTypeSymbol>>(() => CollectTypesDeclaringInjectFields(compilation.Assembly.GlobalNamespace, injectAttribute));
 
                 start.RegisterOperationAction(c => AnalyzeInvocation(c, injector, injectAttribute, typesDeclaringInjectFields), OperationKind.Invocation);
             });
@@ -168,8 +167,10 @@ namespace BetterInjectionSystem.Analyzers.Rules
             {
                 var current = pending.Pop();
                 if (current is INamespaceSymbol ns)
+                {
                     foreach (var member in ns.GetMembers())
                         pending.Push(member);
+                }
                 else if (current is INamedTypeSymbol type)
                 {
                     if (type.TypeKind == TypeKind.Class && InjectAttributeHelper.DeclaresInjectField(type, injectAttribute)) result.Add(type);

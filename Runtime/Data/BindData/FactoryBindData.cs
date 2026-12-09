@@ -68,6 +68,15 @@ namespace BetterInjectionSystem.Data.BindData
             }
         }
 
+        public override BindingInstanceState GetInstanceState()
+        {
+            lock (_lock)
+            {
+                var cachedLayerIds = _cachedInstances == null || _cachedInstances.Count == 0 ? Array.Empty<Guid>() : new List<Guid>(_cachedInstances.Keys).ToArray();
+                return new BindingInstanceState(_instance != null, cachedLayerIds, _pooledInstances?.Count ?? 0, BindType == BindType.Pooled ? _maxPoolSize : 0);
+            }
+        }
+
         void IFactoryBinding.RemoveInstanceForLayer(Guid layerId)
         {
             if (_cachedInstances == null) return;

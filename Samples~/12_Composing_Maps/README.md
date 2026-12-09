@@ -44,7 +44,8 @@ Muted, skipped theme.ogg
 - **Nested maps**: `GameMap` registers `AudioMap` or `MutedAudioMap` from its own `Construct`, and binds `InputReader`
   itself. It keeps the nested map's handle and disposes it in `Deconstruct`, so the nested map is removed together with
   it. `Deconstruct` is also called when `Construct` fails, so a nested map never stays behind.
-- `GameMap` takes constructor arguments, so it's registered as an instance: `RegisterMap(new GameMap(root, _muted), root)`.
+- `GameMap` takes constructor arguments, so it's registered as an instance:
+  `RegisterMap(new GameMap(root, _muted), root)`.
 - `Injector.LayerContainsType<T>(layer)` checks whether a type can be resolved without resolving it.
 
 ## Files

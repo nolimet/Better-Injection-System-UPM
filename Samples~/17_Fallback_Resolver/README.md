@@ -35,10 +35,12 @@ The warnings name the types with their full namespace.
   locator. `Release` is called once for every instance the injector got from it, when the injector lets go of it. The
   old locator owns its services so the bridge only logs it, but a system that counts references would decrement here.
   `ForceReleased` is raised when the old locator removes a service itself.
-- **Bindings first:** injecting `ScoreHud` gets `ScoreService` from `ScoreMap`. Nothing binds `IAudioPlayer`, so it comes
+- **Bindings first:** injecting `ScoreHud` gets `ScoreService` from `ScoreMap`. Nothing binds `IAudioPlayer`, so it
+  comes
   from the bridge. The first time a type is resolved through the fallback resolver, a warning is logged, so you can see
   what still has to be migrated.
-- **A type stays with the fallback resolver:** `AudioMap` binds `NewAudioPlayer` as `IAudioPlayer`, but `IAudioPlayer` was
+- **A type stays with the fallback resolver:** `AudioMap` binds `NewAudioPlayer` as `IAudioPlayer`, but `IAudioPlayer`
+  was
   resolved through the bridge before. It keeps coming from the bridge, so objects resolved before and after the binding
   don't end up with two different audio players. A warning says the binding was skipped.
 - **Released by the old system:** when the old locator removes its audio player, the bridge raises `ForceReleased`. The
@@ -47,6 +49,15 @@ The warnings name the types with their full namespace.
 - **The binding takes over:** the old locator no longer resolves `IAudioPlayer`, so the next resolve uses `AudioMap`'s
   binding. Unregistering the fallback resolver (disposing its handle) has the same effect.
 - `OnDestroy` disposes the fallback resolver's handle too. That releases everything still resolved through it.
+
+## Inspect it
+
+While the scene plays, open **Window > Better Injection System > Inspector**:
+
+- The *Fallback resolver* tab shows `LegacyBridge`, the types that went through it, the layers they were resolved on,
+  and whether `AudioMap` binds them yet.
+- The *Injections* tab shows, per injected field, whether it came from the fallback resolver or from a binding. A field
+  cleared because the old locator released its instance is no longer listed.
 
 ## Files
 

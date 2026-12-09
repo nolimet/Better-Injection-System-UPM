@@ -1,0 +1,155 @@
+/* The window and the elements every tab is built from. Values come from bis-variables.uss. */
+
+/* Everything between the window and the details panes fills the space it is given */
+.bis-root,
+.bis-tabs,
+.bis-tabs .unity-tab-view__content-container,
+.bis-tab,
+.bis-tab .unity-tab__content-container,
+.bis-split,
+.bis-split__tree-pane,
+.bis-split__tree,
+.bis-details {
+    flex-grow: 1;
+}
+
+/* Toolbar status */
+
+.bis-status {
+    -unity-text-align: middle-left;
+    margin-left: 8px;
+    color: var(--bis-text-color);
+    opacity: var(--bis-caption-opacity);
+}
+
+.bis-status--stale {
+    color: var(--bis-stale-color);
+    opacity: 1;
+}
+
+/* Tree and details panes */
+
+.bis-split__tree-pane {
+    min-width: var(--bis-tree-pane-min-width);
+}
+
+.bis-split__summary {
+    padding: 4px 6px;
+}
+
+.bis-details {
+    padding: 6px 10px;
+}
+
+.bis-tree-row {
+    flex-direction: row;
+    align-items: center;
+}
+
+.bis-tree-row__detail {
+    margin-left: 8px;
+    opacity: var(--bis-muted-opacity);
+}
+
+/* Text: everything placed in a line gets the same spacing */
+
+.bis-text,
+.bis-muted,
+.bis-row__caption,
+.bis-link,
+.bis-chip {
+    margin: 1px 4px 1px 0;
+}
+
+.bis-text,
+.bis-muted {
+    white-space: normal;
+}
+
+.bis-muted {
+    opacity: var(--bis-muted-opacity);
+}
+
+.bis-title {
+    font-size: var(--bis-title-font-size);
+    -unity-font-style: bold;
+    margin: 4px 4px 2px 0;
+}
+
+/* Lines and captioned rows */
+
+.bis-line {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    min-height: var(--bis-line-min-height);
+}
+
+.bis-row__caption {
+    width: var(--bis-caption-width);
+    min-width: var(--bis-caption-width);
+    opacity: var(--bis-caption-opacity);
+}
+
+/* Sections and message boxes */
+
+.bis-section {
+    margin-top: 6px;
+}
+
+.bis-section > .unity-foldout__toggle {
+    -unity-font-style: bold;
+}
+
+.bis-message {
+    margin: 4px 0;
+}
+
+/* Links */
+
+.bis-link {
+    padding: 0;
+    border-width: 0;
+    background-color: rgba(0, 0, 0, 0);
+    color: var(--bis-link-color);
+    -unity-text-align: middle-left;
+}
+
+.bis-link:hover {
+    -unity-font-style: bold;
+}
+
+.bis-layer-link--released {
+    color: var(--bis-text-color);
+    opacity: var(--bis-muted-opacity);
+}
+
+/* Chips */
+
+.bis-chip {
+    padding: 0 5px;
+    border-radius: 7px;
+    font-size: var(--bis-chip-font-size);
+    -unity-text-align: middle-center;
+    color: var(--bis-chip-text-color);
+}
+
+.bis-chip--info {
+    background-color: var(--bis-chip-info-color);
+}
+
+.bis-chip--lifetime {
+    background-color: var(--bis-chip-lifetime-color);
+}
+
+.bis-chip--fallback {
+    background-color: var(--bis-chip-fallback-color);
+}
+
+.bis-chip--warning {
+    background-color: var(--bis-chip-warning-color);
+}
+
+.bis-chip--ok {
+    background-color: var(--bis-chip-ok-color);
+}

@@ -1,4 +1,5 @@
-﻿using System.Collections.Immutable;
+﻿using System;
+using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
@@ -181,7 +182,7 @@ namespace BetterInjectionSystem.Analyzers.Rules
         private static bool IsDispose(IOperation operation) =>
             operation is IInvocationOperation invocation && IsDispose(invocation.TargetMethod);
 
-        private static bool IsDispose(IMethodSymbol method) => method.Name == nameof(System.IDisposable.Dispose) && method.Parameters.IsEmpty;
+        private static bool IsDispose(IMethodSymbol method) => method.Name == nameof(IDisposable.Dispose) && method.Parameters.IsEmpty;
 
         private static IOperation? GetEnclosingFunction(IOperation operation)
         {

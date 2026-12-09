@@ -102,6 +102,7 @@ namespace BetterInjectionSystem
                 handle = new MapHandle(bindContext.MapId, ReleaseMap);
                 bindContext.MapHandle = handle;
                 Maps.Add(bindContext.MapId, bindContext);
+                MarkChanged();
             }
             else
             {
@@ -133,6 +134,7 @@ namespace BetterInjectionSystem
             {
                 if (!Maps.TryGetValue(internalMapHandle.Id, out var bindingContext)) return;
                 var layer = ((IInternalInjectionLayerHandle)bindingContext.LayerHandle).Layer;
+                MarkChanged();
 
                 layer.RemoveMap(internalMapHandle.Id);
                 try

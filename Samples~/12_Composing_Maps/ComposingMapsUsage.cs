@@ -16,7 +16,7 @@ namespace BetterInjectionSystem.Samples.Unity._12_Composing_Maps
 
             Debug.Log($"IAudioPlayer can be resolved: {Injector.LayerContainsType<IAudioPlayer>(root)}");
             Debug.Log($"IVolumeControl can be resolved: {Injector.LayerContainsType<IVolumeControl>(root)}"); // False, excluded with Except
-            Debug.Log($"AudioPlayer can be resolved: {Injector.LayerContainsType<AudioPlayer>(root)}");       // The bound type itself always is, unless muted
+            Debug.Log($"AudioPlayer can be resolved: {Injector.LayerContainsType<AudioPlayer>(root)}"); // The bound type itself always is, unless muted
             Debug.Log($"InputReader can be resolved: {Injector.LayerContainsType<InputReader>(root)}");
 
             using var audio = Injector.ResolveHandle<IAudioPlayer>(root);

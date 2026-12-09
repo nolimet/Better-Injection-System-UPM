@@ -26,9 +26,9 @@ Hey Bob! (greeting 2)
   layer takes precedence, for that layer and its own children only.
 - `Greeting` is a plain class, not a `MonoBehaviour`: any class with `[Inject]` fields can be injected. One is injected
   from each layer:
-  - the parent's gets the formal greeter,
-  - the child's gets the casual greeter, but the **same** `GreetingCounter`, inherited from the parent. That's why the
-    second greeting counts as number 2.
+    - the parent's gets the formal greeter,
+    - the child's gets the casual greeter, but the **same** `GreetingCounter`, inherited from the parent. That's why the
+      second greeting counts as number 2.
 - `OnDestroy` releases the injections and maps, then disposes the parent layer, which disposes the child layer too.
 
 ## Files

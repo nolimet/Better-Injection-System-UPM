@@ -12,6 +12,8 @@ namespace BetterInjectionSystem.Data.BindData
 
         public override object GetInstance(Guid layerId) => _instance;
 
+        public override BindingInstanceState GetInstanceState() => new(true, Array.Empty<Guid>(), 0, 0);
+
         public void AsSingleton()
         {
             BindType = BindType.Singleton;

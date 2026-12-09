@@ -143,6 +143,13 @@ Resolving from a parent layer never sees bindings registered on a child. If a le
 inject it from the level layer. Injecting it from the root fails, or silently gets the root's binding instead of the
 level's override.
 
+### Assuming the target's layer supplied the binding
+
+An object injected on a child layer gets each field from the nearest layer, going up, that binds the field's type.
+That may be the root, not the child. Releasing the child's maps then doesn't touch those fields, and releasing the
+root's map clears them although the object lives on the child layer. The Inspector window's *Injections* tab shows
+both, per field: *Registered on* (the layer of the map that supplied it) and *Requested from* (the target's layer).
+
 ### Injecting before the map is registered
 
 In Unity, a component's `Awake` can run before the `Awake` of the map component it depends on. Give map components an early

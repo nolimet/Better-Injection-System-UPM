@@ -8,7 +8,7 @@ namespace BetterInjectionSystem.Samples.Unity._05_Lifetimes
         {
             container.Bind<SingletonObject>().AsSingleton(); // One instance, everywhere
             container.Bind<TransientObject>().AsTransient(); // A new instance on every resolve
-            container.Bind<CachedObject>().AsCached();       // One instance per layer it is resolved from
+            container.Bind<CachedObject>().AsCached(); // One instance per layer it is resolved from
         }
 
         public void Deconstruct() { }

@@ -3,7 +3,7 @@
 A Roslyn analyzer that ships with BetterInjectionSystem. It reports mistakes in the editor and at build time that would
 otherwise only show up at runtime, or not at all, and it removes compiler warnings that don't apply to injected fields.
 
-The [main README](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.2/README.md#analyzer-features) has the short overview. This page goes through every rule: what it
+The [main README](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.0/README.md#analyzer-features) has the short overview. This page goes through every rule: what it
 reports, why, an example that triggers it with the fix, and what it deliberately leaves to the runtime checks.
 
 - [Configuring severities](#configuring-severities)
@@ -12,7 +12,8 @@ reports, why, an example that triggers it with the fix, and what it deliberately
 - Handles: [BIS004 / BIS005](#bis004--bis005-instance-handles) · [BIS006 / BIS007](#bis006--bis007-map-handles) ·
   [BIS008 / BIS009](#bis008--bis009-injection-handles) · [BIS013 / BIS014](#bis013--bis014-fallback-resolver-handles)
 - Injection targets: [BIS010 / BIS011](#bis010--bis011-injection-target-without-inject-fields)
-- Suppressions: [BISS001](#biss001-cs0649-field-is-never-assigned) · [BISS002](#biss002-cs8618-non-nullable-field-is-uninitialized)
+-
+Suppressions: [BISS001](#biss001-cs0649-field-is-never-assigned) · [BISS002](#biss002-cs8618-non-nullable-field-is-uninitialized)
 
 ## Configuring severities
 
@@ -30,7 +31,8 @@ dotnet_diagnostic.BIS012.severity = none
 ```
 
 A single occurrence can be silenced with `#pragma warning disable BIS004` / `#pragma warning restore BIS004`. The
-suppressions (BISS001, BISS002) can't be configured per id; they only ever remove compiler warnings on `[Inject]` fields.
+suppressions (BISS001, BISS002) can't be configured per id; they only ever remove compiler warnings on `[Inject]`
+fields.
 
 ---
 
@@ -41,7 +43,8 @@ suppressions (BISS001, BISS002) can't be configured per id; they only ever remov
 **Error.** `As<T>()` is given a type that the bound type does not inherit from or implement.
 
 An alias makes a binding resolvable as one of its base classes or interfaces. A type outside that hierarchy can never
-hold the instance. At runtime `As` throws an `InvalidArgumentTypeException` from the map's `Construct`, which rejects the whole map.
+hold the instance. At runtime `As` throws an `InvalidArgumentTypeException` from the map's `Construct`, which rejects
+the whole map.
 
 ```csharp
 public class AudioPlayer : IAudioPlayer { }
@@ -74,7 +77,8 @@ Unlike BIS001, `object` is not reported: excluding it is valid, it just changes 
 `object` (`As<object>()` is rejected to keep anything from resolving by the foundational type).
 
 **Not covered:** runtime `Type` arguments (`Except(params Type[])`) and generic type parameters. The runtime check in
-`Except` covers those: like `As`, it throws an `InvalidArgumentTypeException` from the map's `Construct`, which rejects the whole map.
+`Except` covers those: like `As`, it throws an `InvalidArgumentTypeException` from the map's `Construct`, which rejects
+the whole map.
 
 ---
 
@@ -84,7 +88,8 @@ Unlike BIS001, `object` is not reported: excluding it is valid, it just changes 
 
 **Error.** Code writes to an `[Inject]` field.
 
-Only the injector may set an `[Inject]` field. A value set in code is either overwritten on injection, or, worse, hides a
+Only the injector may set an `[Inject]` field. A value set in code is either overwritten on injection, or, worse, hides
+a
 missing binding: the object seems to work until the injection is released and the field is cleared again.
 
 Every kind of write is reported: an initializer (including `= null!`), an assignment anywhere (constructors, object
@@ -124,7 +129,8 @@ reject every other write, which catches more than BIS003 can on its own.
 
 ## Handles
 
-Every call into the injector returns a handle, and disposing the handle undoes what the call did. A handle that can never
+Every call into the injector returns a handle, and disposing the handle undoes what the call did. A handle that can
+never
 be disposed keeps its work alive until the whole map or layer is torn down. Each `Injector` method has two rules:
 
 - **Discarded (Warning):** the result is never kept: a bare call statement, `_ = ...`, or a member used directly on the
@@ -159,7 +165,8 @@ void Print()
 
 ### BIS006 / BIS007: Map handles
 
-For `Injector.RegisterMap()` (generic and non-generic). Without the handle a map, its bindings and everything resolved or
+For `Injector.RegisterMap()` (generic and non-generic). Without the handle a map, its bindings and everything resolved
+or
 injected from them can only be removed by disposing the whole layer.
 
 ```csharp
@@ -172,9 +179,12 @@ void OnDestroy() => _map.Dispose();
 
 ### BIS008 / BIS009: Injection handles
 
-For `Injector.Inject()` and `Injector.DeferInjection()`, which both return an `IInjectedObjectHandle`. An injected object
-stays registered until its handle is disposed; only then are its fields cleared, its transient instances disposed and its
-pooled instances returned. A deferred injection that is still pending can only be cancelled by disposing its handle, so a
+For `Injector.Inject()` and `Injector.DeferInjection()`, which both return an `IInjectedObjectHandle`. An injected
+object
+stays registered until its handle is disposed; only then are its fields cleared, its transient instances disposed and
+its
+pooled instances returned. A deferred injection that is still pending can only be cancelled by disposing its handle, so
+a
 discarded one injects whenever its bindings show up and is then never released.
 
 ```csharp
@@ -195,8 +205,10 @@ void OnDestroy() => _injection.Dispose();                                       
 
 ### BIS013 / BIS014: Fallback resolver handles
 
-For `Injector.RegisterFallbackResolver()`. A fallback resolver stays registered until its handle is disposed. Without the
-handle it, and every instance resolved through it, can only be released by clearing the root layer, and no other fallback
+For `Injector.RegisterFallbackResolver()`. A fallback resolver stays registered until its handle is disposed. Without
+the
+handle it, and every instance resolved through it, can only be released by clearing the root layer, and no other
+fallback
 resolver can be registered until then. The message names the type of the resolver passed in.
 
 ```csharp
@@ -213,7 +225,8 @@ void OnDestroy() => _fallback.Dispose();                                        
 
 ### BIS010 / BIS011: Injection target without inject fields
 
-`Injector.Inject()` throws an `InvalidInjectionTargetException` for an object without any `[Inject]` fields. The analyzer
+`Injector.Inject()` throws an `InvalidInjectionTargetException` for an object without any `[Inject]` fields. The
+analyzer
 looks at the type of the argument at the call site (before any conversion, so `Inject<Base>(derived, layer)` checks
 the derived type) and walks its base types the same way the injector does.
 
@@ -221,7 +234,8 @@ the derived type) and walks its base types the same way the injector does.
 
 - the object is created in the call: `Injector.Inject(new Settings(), layer)`,
 - its type is `sealed`,
-- or its type is `private` or `internal` (or nested in one) and no derived type in the assembly declares `[Inject]` fields.
+- or its type is `private` or `internal` (or nested in one) and no derived type in the assembly declares `[Inject]`
+  fields.
 
 ```csharp
 public sealed class Settings { public int Volume; }

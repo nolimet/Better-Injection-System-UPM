@@ -54,6 +54,7 @@ namespace BetterInjectionSystem.Resolvers
                 var fieldHandles = ResolveFieldHandlesForObject(target, layerHandle);
                 handle = new InjectedObjectHandle(layerHandle, ReleaseInjectedObject, target, fieldHandles);
                 _injectedObjectHandles.Add(target, handle);
+                _diContainer.MarkChanged();
 
                 return handle;
             }
@@ -95,6 +96,7 @@ namespace BetterInjectionSystem.Resolvers
 
                     handle = deferredHandle;
                     _pendingInjections.Add(target, deferredHandle);
+                    _diContainer.MarkChanged();
                 }
             }
 
@@ -119,6 +121,7 @@ namespace BetterInjectionSystem.Resolvers
             var target = ((IInternalInjectedObjectHandle)handle).Target;
             _pendingInjections.Remove(target);
             _injectedObjectHandles.Add(target, handle);
+            _diContainer.MarkChanged();
         }
 
         internal IReadOnlyList<IInjectedFieldHandle> ResolveFieldHandlesForObject(object target, IInjectionLayerHandle layerHandle)
@@ -144,8 +147,9 @@ namespace BetterInjectionSystem.Resolvers
 
                         var pointer = new BindingPointer(ids.binding, ids.map, internalLayerHandle.Layer.Id);
 
-                        fieldInfo.SetValue(target, bindingData.GetInstance(internalLayerHandle.Id));
-                        IInjectedFieldHandle fieldHandle = new InjectedFieldHandle(pointer, fieldInfo, target, bindingData.BindType, ReleaseField);
+                        var instance = bindingData.GetInstance(internalLayerHandle.Id);
+                        fieldInfo.SetValue(target, instance);
+                        IInjectedFieldHandle fieldHandle = new InjectedFieldHandle(pointer, fieldInfo, target, instance, bindingData.BindType, ReleaseField);
                         var internalHandle = (IInternalInjectionHandle)fieldHandle;
 
                         map.InjectedFieldHandles.Add(internalHandle.Id, fieldHandle);
@@ -173,7 +177,7 @@ namespace BetterInjectionSystem.Resolvers
             fieldInfo.SetValue(target, instance);
 
             var pointer = new BindingPointer(Guid.Empty, Guid.Empty, layer.Id);
-            IInjectedFieldHandle fieldHandle = new InjectedFieldHandle(pointer, fieldInfo, target, BindType.Fallback, ReleaseField);
+            IInjectedFieldHandle fieldHandle = new InjectedFieldHandle(pointer, fieldInfo, target, instance, BindType.Fallback, ReleaseField);
             _diContainer.Fallback.InjectedFieldHandles.Add(((IInternalInjectionHandle)fieldHandle).Id, fieldHandle);
             return fieldHandle;
         }
@@ -279,6 +283,7 @@ namespace BetterInjectionSystem.Resolvers
                 if (layerHandle is not IInternalInjectionLayerHandle internalLayerHandle) throw new InvalidOperationException();
                 var layer = internalLayerHandle.Layer;
                 layer.RemoveDeferedHandle(injectionHandle);
+                _diContainer.MarkChanged();
 
                 //Still pending, nothing has been injected that needs releasing
                 if (_pendingInjections.Remove(((IInternalInjectedObjectHandle)injectionHandle).Target))
@@ -298,6 +303,7 @@ namespace BetterInjectionSystem.Resolvers
 
             lock (_diContainer.SyncLock)
             {
+                _diContainer.MarkChanged();
                 if (fieldHandle.BindingType == BindType.Fallback)
                 {
                     ReleaseFallbackField(fieldHandle, internalHandle);
@@ -409,6 +415,7 @@ namespace BetterInjectionSystem.Resolvers
                 //Kept, a map released while the fields are released can extinguish the handle, which clears its Target
                 var target = internalHandle.Target;
                 if (!_injectedObjectHandles.ContainsKey(target)) return;
+                _diContainer.MarkChanged();
 
                 List<Exception> caughtExceptions = null;
                 try

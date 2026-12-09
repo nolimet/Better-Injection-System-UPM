@@ -26,7 +26,7 @@ namespace BetterInjectionSystem.Samples.Unity._08_Child_Layers
 
             // The child layer uses its own IGreeter, but still shares the GreetingCounter of the parent layer
             Debug.Log(parentGreeting.Say("Alice")); // Good day, Alice. (greeting 1)
-            Debug.Log(childGreeting.Say("Bob"));    // Hey Bob! (greeting 2)
+            Debug.Log(childGreeting.Say("Bob")); // Hey Bob! (greeting 2)
         }
 
         private void OnDestroy()

@@ -1,0 +1,14 @@
+/* The Injections tab (InjectionsTab): the injected objects and, per field, a card with what was injected and where it came from. */
+
+.bis-injections-tab .bis-card {
+    margin: 6px 0;
+    padding: 4px 8px;
+    border-width: 1px;
+    border-radius: 4px;
+    border-color: var(--bis-border-color);
+    background-color: var(--bis-card-background);
+}
+
+.bis-injections-tab .bis-card .bis-title {
+    font-size: var(--bis-card-title-font-size);
+}

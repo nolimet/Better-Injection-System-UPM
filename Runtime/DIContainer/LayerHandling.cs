@@ -14,7 +14,11 @@ namespace BetterInjectionSystem
         {
             lock (SyncLock)
             {
-                RootLayer ??= new InjectionLayer(null, null);
+                if (RootLayer == null)
+                {
+                    RootLayer = new InjectionLayer(null, null);
+                    MarkChanged();
+                }
 
                 return new InjectionLayerHandle(RootLayer, ReleaseLayer);
             }
@@ -37,6 +41,7 @@ namespace BetterInjectionSystem
                 LayerHandles.Add(layer.Id, handle);
                 if (!string.IsNullOrEmpty(layerName))
                     LayerHandlesByName.Add(layerName, handle);
+                MarkChanged();
             }
 
             return handle;
@@ -86,6 +91,7 @@ namespace BetterInjectionSystem
                 {
                     if (RootLayer == null) return;
 
+                    MarkChanged();
                     InstanceResolver.Clear();
                     ObjectResolver.Clear();
                     foreach (var handle in LayerHandles.Values.ToArray()) handle.Dispose();
@@ -114,6 +120,7 @@ namespace BetterInjectionSystem
                 if (layerHandle.Layer == RootLayer) throw new InvalidOperationException("Cannot release top layer, use clear Layers instead");
 
                 var layer = layerHandle.Layer;
+                MarkChanged();
 
                 foreach (var childLayer in layer.Children.ToArray())
                     if (LayerHandles.TryGetValue(childLayer.Id, out var childLayerHandle))

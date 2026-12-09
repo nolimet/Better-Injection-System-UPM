@@ -67,6 +67,17 @@ extinguished. A later registration starts with a clean list of types.
 - `CanResolve` is called often, also just to check whether an injection could complete, so keep it cheap and free of
   side effects.
 
-See the [Fallback Resolver sample](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.2/Samples~/17_Fallback_Resolver/README.md).
+## Migrating with the inspector
+
+In Unity, the *Fallback resolver* tab of the Inspector window (**Window > Better Injection System > Inspector**) lists:
+- every type that went through the fallback resolver, with the layers it was resolved on;
+- the fields and handles it supplied;
+- whether any layer binds the type yet.
+
+A type no layer binds still needs a binding. A type that is bound keeps coming from the fallback resolver until it is
+unregistered or stops resolving the type (see [When it is asked](#when-it-is-asked)), so that binding is ready to take
+over. The *Injections* tab shows, per injected field, whether it came from the fallback resolver or from a binding.
+
+See the [Fallback Resolver sample](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.0/Samples~/17_Fallback_Resolver/README.md).
 
 Next: [Unity patterns](09-Unity-Patterns.md).

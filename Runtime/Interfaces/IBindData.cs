@@ -14,6 +14,9 @@ namespace BetterInjectionSystem.Interfaces
         AliasData Alias { get; }
 
         object GetInstance(Guid layerId);
+
+        /// <summary>What the binding currently holds, without creating anything. Only for diagnostics.</summary>
+        BindingInstanceState GetInstanceState();
     }
 
     internal interface IFactoryBinding : IBindData

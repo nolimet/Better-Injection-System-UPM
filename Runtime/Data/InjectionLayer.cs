@@ -25,6 +25,12 @@ namespace BetterInjectionSystem.Data
 
         public InjectionLayer(InjectionLayer parent, string layerId) => (Parent, LayerName) = (parent, layerId);
 
+        /// <summary>Every type this layer resolves, its own and its ancestors' bindings, with the map and binding that wins. Read-only, for diagnostics. Read under the container lock.</summary>
+        public IReadOnlyDictionary<Type, (Guid map, Guid binding)> ResolvedTypeEntries => _resolvedTypes;
+
+        /// <summary>The deferred injections on this layer still waiting for bindings. Read-only, for diagnostics. Read under the container lock.</summary>
+        public IReadOnlyList<DeferredInjectionHandle> PendingDeferredHandles => _deferredHandles;
+
         public bool TryResolveBindingDataForType(Type type, out (Guid map, Guid binding) bindingIds)
         {
             if (_resolvedTypes.TryGetValue(type, out var ids))

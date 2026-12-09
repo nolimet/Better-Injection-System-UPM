@@ -16,6 +16,8 @@ namespace BetterInjectionSystem.Data.BindData
 
         public abstract object GetInstance(Guid layerId);
 
+        public abstract BindingInstanceState GetInstanceState();
+
         public TAllBinding Except(params Type[] types)
         {
             Alias.RemoveTypes<T>(types);

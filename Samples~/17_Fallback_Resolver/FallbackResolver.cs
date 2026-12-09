@@ -29,7 +29,9 @@ namespace BetterInjectionSystem.Samples.Unity._17_Fallback_Resolver
             // so it keeps coming from there and every instance in use stays the same (logs a warning)
             _audioMapHandle = Injector.RegisterMap<AudioMap>(root);
             using (var audio = Injector.ResolveHandle<IAudioPlayer>(root))
+            {
                 audio.GetInstance().Play("Resolved after binding the new player");
+            }
 
             // The old system drops its audio player: the injector clears the field, like releasing a map would
             oldLocator.Remove<IAudioPlayer>();
@@ -37,7 +39,9 @@ namespace BetterInjectionSystem.Samples.Unity._17_Fallback_Resolver
 
             // The old locator no longer has it, so the binding takes over
             using (var audio = Injector.ResolveHandle<IAudioPlayer>(root))
+            {
                 audio.GetInstance().Play("Resolved after the old player was removed");
+            }
         }
 
         private void OnDestroy()

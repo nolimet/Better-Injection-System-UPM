@@ -1,0 +1,29 @@
+/* The values of the Injection Inspector worth tweaking. Defined on the window root, so every element in it inherits them.
+   Colors use editor variables where they exist, so both the light and the dark editor theme work. */
+
+.bis-root {
+    --bis-text-color: var(--unity-colors-default-text);
+    --bis-link-color: var(--unity-colors-link-text);
+    --bis-border-color: var(--unity-colors-default-border);
+    --bis-card-background: var(--unity-colors-helpbox-background);
+
+    --bis-muted-opacity: 0.6;
+    --bis-caption-opacity: 0.7;
+
+    --bis-stale-color: rgb(230, 170, 60);
+
+    --bis-chip-text-color: rgb(240, 240, 240);
+    --bis-chip-info-color: rgb(110, 110, 110);
+    --bis-chip-lifetime-color: rgb(70, 110, 160);
+    --bis-chip-fallback-color: rgb(150, 90, 160);
+    --bis-chip-warning-color: rgb(185, 120, 30);
+    --bis-chip-ok-color: rgb(60, 130, 80);
+
+    --bis-title-font-size: 14px;
+    --bis-card-title-font-size: 12px;
+    --bis-chip-font-size: 10px;
+
+    --bis-caption-width: 110px;
+    --bis-tree-pane-min-width: 160px;
+    --bis-line-min-height: 18px;
+}

@@ -10,8 +10,8 @@ services on, and a pooled enemy spawner.
 1. Create an empty scene.
 2. Add an empty GameObject with the **AppMap** component.
 3. Add an empty GameObject with the **LevelMap** component (optionally change **Max Enemies**).
-4. Add an empty GameObject with the **EnemySpawner** component (optionally change **Spawn Interval** and
-   **Max Enemy Lifetime**).
+4. Add an empty GameObject with the **EnemySpawner** component (optionally change **Spawn Interval** and **Max Enemy
+   Lifetime**).
 5. Press Play.
 
 ## Expected output

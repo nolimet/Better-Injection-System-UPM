@@ -20,6 +20,13 @@ namespace BetterInjectionSystem.Data
         /// <summary>Types resolved through the fallback at least once. They keep resolving through it, also once a layer binds them.</summary>
         internal readonly HashSet<Type> ResolvedTypes = new();
 
+        /// <summary>
+        /// For each type in <see cref="ResolvedTypes"/>, the ids of the layers it was resolved through the fallback on. Only for diagnostics
+        /// (the inspector shows where a type still depends on the fallback resolver), it never changes how a type resolves. A released layer keeps its id here.
+        /// Stays empty in builds without diagnostics (see <see cref="DiContainer.DiagnosticsSymbolEditor"/>).
+        /// </summary>
+        internal readonly Dictionary<Type, HashSet<Guid>> ResolvedTypeLayers = new();
+
         /// <summary>Types for which the warning that a layer binding was skipped has been logged.</summary>
         internal readonly HashSet<Type> OverrideWarnedTypes = new();
 

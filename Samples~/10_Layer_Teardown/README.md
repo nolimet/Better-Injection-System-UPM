@@ -23,7 +23,8 @@ Resolve handle extinguished: True
 
 ## Walkthrough
 
-- `Start` creates a layer named `"Level"`, registers `LevelMap` on it (a singleton `MyInjectableObject`), resolves a value from it, and injects the component
+- `Start` creates a layer named `"Level"`, registers `LevelMap` on it (a singleton `MyInjectableObject`), resolves a
+  value from it, and injects the component
   itself from it.
 - **`layer.Dispose()`** tears it all down: the map is removed, the resolve handle is released, the `[Inject]` field is
   set back to `null`, and the name can no longer be found.

@@ -1,0 +1,2 @@
+/* The Fallback resolver tab (FallbackTab): one details pane, no tree.
+   It only uses the shared elements of bis-components.uss so far; put rules that only apply to it here, scoped with .bis-fallback-tab. */

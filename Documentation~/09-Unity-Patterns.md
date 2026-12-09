@@ -91,9 +91,21 @@ start with old maps.
 
 ## The package
 
-- Install from OpenUPM, a git URL or a tarball (see the [main README](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.2.2/README.md#unity-package)).
+- Install from OpenUPM, a git URL or a tarball (see the [main README](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.0/README.md#unity-package)).
 - The analyzer ships as a DLL in the package and runs in every assembly that references `BetterInjectionSystem`.
-- **Window > Better Injection System > Inspector** shows the live layers, maps and bindings.
+- **Window > Better Injection System > Inspector** shows the injection system without changing it, from snapshots
+  that are refreshed when something changes:
+  - **Layers**: the layer tree, each layer's maps and bindings, the types it overrides from an ancestor and every type
+    it resolves with the layer the binding comes from.
+  - **Injections**: every injected object and, per field, the binding, map and layer that supplied it, the layer it
+    was requested from, and the instance (the same instance has the same `#number` everywhere).
+  - **Fallback resolver**: what went through the [fallback resolver](08-Fallback-Resolver.md) and what is left to
+    migrate.
+
+  Snapshots hold injected objects weakly and never create the root layer, an instance or a handle. They also never
+  call the fallback resolver, so opening the window can't change what your code sees. What the container records for
+  them is compiled in only in the editor, development builds, debug builds or with `BIS_DIAGNOSTICS` defined, so a
+  release player pays nothing for the window. See the [main README](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.0/README.md#inspector-window) for the details.
 - The samples can be imported from the Package Manager, one by one.
 
 Next: [Common mistakes](10-Common-Mistakes.md).

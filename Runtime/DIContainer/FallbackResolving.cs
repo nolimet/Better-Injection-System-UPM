@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Runtime.ExceptionServices;
 using BetterInjectionSystem.Data;
@@ -30,6 +31,7 @@ namespace BetterInjectionSystem
                 var context = new FallbackContext(resolver, handle, OnFallbackForceReleased);
                 resolver.ForceReleased += context.ForceReleasedHandler;
                 Fallback = context;
+                MarkChanged();
                 ClearBindingCycleResults();
 
                 //Pending deferred injections waiting for a type only the fallback has can be completed now
@@ -84,6 +86,9 @@ namespace BetterInjectionSystem
                     throw new InvalidFallbackInstanceException(type, instance.GetType());
                 }
 
+                MarkChanged();
+                RecordFallbackResolution(fallback, type, layer);
+
                 if (fallback.ResolvedTypes.Add(type))
                 {
                     //From now on it skips layer bindings, so a cycle check that went through a binding of this type is outdated
@@ -101,6 +106,17 @@ namespace BetterInjectionSystem
             }
         }
 
+        /// <summary>Remembers which layer <paramref name="type"/> was resolved through the fallback on, for the inspector. Removed in builds without diagnostics.</summary>
+        [Conditional(DiagnosticsSymbolEditor)]
+        [Conditional(DiagnosticsSymbolDevelopmentBuild)]
+        [Conditional(DiagnosticsSymbolDebug)]
+        [Conditional(DiagnosticsSymbolOptIn)]
+        private static void RecordFallbackResolution(FallbackContext fallback, Type type, InjectionLayer layer)
+        {
+            if (!fallback.ResolvedTypeLayers.TryGetValue(type, out var layers)) fallback.ResolvedTypeLayers[type] = layers = new HashSet<Guid>();
+            layers.Add(layer.Id);
+        }
+
         /// <summary>
         /// The fallback resolver released <paramref name="instance"/> itself: every field holding it is cleared and every instance handle holding it extinguished,
         /// like releasing a map does for its bindings. The fallback resolver is not asked to release it again.
@@ -112,6 +128,7 @@ namespace BetterInjectionSystem
             lock (SyncLock)
             {
                 if (Fallback != context || context.IsDisposed) return;
+                MarkChanged();
 
                 foreach (var fieldHandle in context.InjectedFieldHandles.Values.ToArray())
                     if (ReferenceEquals(fieldHandle.Instance, instance))
@@ -131,6 +148,7 @@ namespace BetterInjectionSystem
                 if (context == null || context.Handle != handle) return;
 
                 context.IsDisposed = true;
+                MarkChanged();
                 context.Resolver.ForceReleased -= context.ForceReleasedHandler;
 
                 List<Exception> exceptions = null;

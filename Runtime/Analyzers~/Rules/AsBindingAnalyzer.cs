@@ -43,7 +43,6 @@ namespace BetterInjectionSystem.Analyzers.Rules
                     var isImplemented = BindingAnalysisHelper.ImplementsInterface(boundType, typeArgument);
 
                     if (!isInherited && !isImplemented)
-                    {
                         BindingAnalysisHelper.ReportDiagnostic(
                             context,
                             invocation,
@@ -51,7 +50,6 @@ namespace BetterInjectionSystem.Analyzers.Rules
                             DiagnosticRules.BoundTypeMustInheritFromAsTargetRule,
                             boundType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
                             typeArgument.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat));
-                    }
                 }
             }
         }

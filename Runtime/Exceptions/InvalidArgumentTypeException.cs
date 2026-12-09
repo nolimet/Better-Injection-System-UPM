@@ -8,29 +8,19 @@ namespace BetterInjectionSystem.Exceptions
         public Type ActualType { get; }
 
         public InvalidArgumentTypeException()
-            : base("Invalid argument type.")
-        {
-        }
+            : base("Invalid argument type.") { }
 
         public InvalidArgumentTypeException(string message)
-            : base(message)
-        {
-        }
+            : base(message) { }
 
         public InvalidArgumentTypeException(string message, Exception innerException)
-            : base(message, innerException)
-        {
-        }
+            : base(message, innerException) { }
 
         public InvalidArgumentTypeException(string message, string paramName)
-            : base(message, paramName)
-        {
-        }
+            : base(message, paramName) { }
 
         public InvalidArgumentTypeException(string message, string paramName, Exception innerException)
-            : base(message, paramName, innerException)
-        {
-        }
+            : base(message, paramName, innerException) { }
 
         public InvalidArgumentTypeException(Type expectedType, Type actualType)
             : base($"Invalid argument type '{actualType?.FullName ?? "null"}'. Expected '{expectedType?.FullName ?? "null"}'.")

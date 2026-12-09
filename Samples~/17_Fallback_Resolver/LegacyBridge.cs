@@ -8,7 +8,7 @@ namespace BetterInjectionSystem.Samples.Unity._17_Fallback_Resolver
     // Stands in for the old injection system that is being replaced: a plain service locator with its own registrations
     public class OldServiceLocator
     {
-        private readonly Dictionary<Type, object> _services = new Dictionary<Type, object>();
+        private readonly Dictionary<Type, object> _services = new();
 
         public event Action<object> ServiceRemoved;
 

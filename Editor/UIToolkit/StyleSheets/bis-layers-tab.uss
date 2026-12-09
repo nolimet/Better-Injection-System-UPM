@@ -1,0 +1,2 @@
+/* The Layers tab (LayersTab): the layer tree and the selected layer's maps, bindings and resolved types.
+   It only uses the shared elements of bis-components.uss so far; put rules that only apply to it here, scoped with .bis-layers-tab. */
