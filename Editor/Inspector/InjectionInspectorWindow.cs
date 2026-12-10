@@ -2,7 +2,6 @@
 using BetterInjectionSystem.Editor.Views;
 using BetterInjectionSystem.Editor.Views.Tabs;
 using BetterInjectionSystem.Snapshots;
-using TestSetup.InspectorStructure;
 using UnityEditor;
 using UnityEditor.UIElements;
 using UnityEngine;
@@ -15,7 +14,7 @@ namespace BetterInjectionSystem.Editor.Inspector
     /// changes anything: the layers and how they relate, every injected object and where each injected value came from, and the fallback resolver.
     /// With auto refresh on it takes a new snapshot whenever the container changes.
     /// </summary>
-    public class InjectionInspectorWindow : EditorWindow, IInspectorNavigator
+    public partial class InjectionInspectorWindow : EditorWindow, IInspectorNavigator
     {
         public const string RootUssClassName = "bis-root";
         public const string TabsUssClassName = "bis-tabs";
@@ -35,7 +34,6 @@ namespace BetterInjectionSystem.Editor.Inspector
         [SerializeField] private string _searchText;
 
         private readonly SnapshotSource _source = new();
-        private static InspectorTestStructure _testStructure;
 
         private TabView _tabs;
         private LayersTab _layersTab;
@@ -110,11 +108,7 @@ namespace BetterInjectionSystem.Editor.Inspector
             });
             toolbar.Add(autoRefresh);
 
-            var testData = new ToolbarMenu { text = "Test data", tooltip = "Create a layer structure with maps and injected objects to try the inspector with" };
-            testData.menu.AppendAction("Create fixed structure", _ => CreateTestData(() => InspectorTestStructureBuilder.BuildFixed()));
-            testData.menu.AppendAction("Create random structure", _ => CreateTestData(() => InspectorTestStructureBuilder.BuildRandom()));
-            testData.menu.AppendAction("Remove test data", _ => RemoveTestData(), _ => _testStructure == null ? DropdownMenuAction.Status.Disabled : DropdownMenuAction.Status.Normal);
-            toolbar.Add(testData);
+            AddTestDataMenu(toolbar);
 
             _status = new Label();
             _status.AddToClassList(StatusUssClassName);
@@ -161,27 +155,11 @@ namespace BetterInjectionSystem.Editor.Inspector
             _status.EnableInClassList(StaleStatusUssClassName, _source.IsStale);
         }
 
-        private void CreateTestData(Func<InspectorTestStructure> build)
-        {
-            try
-            {
-                RemoveTestData();
-                _testStructure = build();
-            }
-            catch (Exception e)
-            {
-                Debug.LogException(e);
-            }
-
-            _source.Refresh();
-        }
-
-        private void RemoveTestData()
-        {
-            _testStructure?.Dispose();
-            _testStructure = null;
-            _source.Refresh();
-        }
+        /// <summary>
+        /// Adds the Test data menu, implemented in <c>InjectionInspectorWindow.TestData.cs</c>. The release package leaves that
+        /// file and the test data out, the call is then compiled away and the toolbar has no Test data menu.
+        /// </summary>
+        partial void AddTestDataMenu(Toolbar toolbar);
 
         void IInspectorNavigator.ShowLayer(Guid layerId)
         {

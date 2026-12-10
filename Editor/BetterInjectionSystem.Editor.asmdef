@@ -2,8 +2,7 @@
   "name": "BetterInjectionSystem.Editor",
   "rootNamespace": "",
   "references": [
-    "BetterInjectionSystem",
-    "BetterInjectionSystem.TestSetup"
+    "BetterInjectionSystem"
   ],
   "includePlatforms": [
     "Editor"
