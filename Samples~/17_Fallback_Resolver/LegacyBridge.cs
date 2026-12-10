@@ -5,6 +5,11 @@ using UnityEngine;
 
 namespace BetterInjectionSystem.Samples.Unity._17_Fallback_Resolver
 {
+    // The old system's own inject attribute, still on the classes that haven't been migrated yet
+    [AttributeUsage(AttributeTargets.Field)]
+    [UnityEngine.Scripting.Preserve]
+    public class OldInjectAttribute : Attribute { }
+
     // Stands in for the old injection system that is being replaced: a plain service locator with its own registrations
     public class OldServiceLocator
     {
@@ -33,6 +38,10 @@ namespace BetterInjectionSystem.Samples.Unity._17_Fallback_Resolver
         private readonly OldServiceLocator _locator;
 
         public event Action<object> ForceReleased;
+
+        // Fields marked [OldInject] are injected like [Inject] fields while the bridge is registered,
+        // so classes written for the old system work before their attributes are changed
+        public IReadOnlyList<Type> LegacyInjectAttributes { get; } = new[] { typeof(OldInjectAttribute) };
 
         public LegacyBridge(OldServiceLocator locator)
         {

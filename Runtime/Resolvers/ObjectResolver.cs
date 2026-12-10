@@ -134,11 +134,11 @@ namespace BetterInjectionSystem.Resolvers
                 List<IInjectedFieldHandle> fieldHandles = new();
                 try
                 {
-                    foreach (var (fieldInfo, ids, throughFallback) in bindings)
+                    foreach (var (fieldInfo, legacyAttribute, ids, throughFallback) in bindings)
                     {
                         if (throughFallback)
                         {
-                            fieldHandles.Add(InjectFromFallback(target, fieldInfo, internalLayerHandle.Layer));
+                            fieldHandles.Add(InjectFromFallback(target, fieldInfo, legacyAttribute, internalLayerHandle.Layer));
                             continue;
                         }
 
@@ -149,7 +149,7 @@ namespace BetterInjectionSystem.Resolvers
 
                         var instance = bindingData.GetInstance(internalLayerHandle.Id);
                         fieldInfo.SetValue(target, instance);
-                        IInjectedFieldHandle fieldHandle = new InjectedFieldHandle(pointer, fieldInfo, target, instance, bindingData.BindType, ReleaseField);
+                        IInjectedFieldHandle fieldHandle = new InjectedFieldHandle(pointer, fieldInfo, target, instance, bindingData.BindType, legacyAttribute, ReleaseField);
                         var internalHandle = (IInternalInjectionHandle)fieldHandle;
 
                         map.InjectedFieldHandles.Add(internalHandle.Id, fieldHandle);
@@ -166,28 +166,33 @@ namespace BetterInjectionSystem.Resolvers
                     throw new AggregateException(releaseExceptions);
                 }
 
+                foreach (var (fieldInfo, legacyAttribute, _, _) in bindings)
+                    if (legacyAttribute != null)
+                        _diContainer.OnLegacyFieldInjected(fieldInfo, legacyAttribute);
+
                 return fieldHandles;
             }
         }
 
         /// <summary>Sets <paramref name="fieldInfo"/> to an instance from the fallback resolver and tracks its handle on the fallback. Called under the container lock.</summary>
-        private IInjectedFieldHandle InjectFromFallback(object target, FieldInfo fieldInfo, InjectionLayer layer)
+        private IInjectedFieldHandle InjectFromFallback(object target, FieldInfo fieldInfo, Type legacyAttribute, InjectionLayer layer)
         {
             var instance = _diContainer.ResolveFromFallback(layer, fieldInfo.FieldType);
             fieldInfo.SetValue(target, instance);
 
             var pointer = new BindingPointer(Guid.Empty, Guid.Empty, layer.Id);
-            IInjectedFieldHandle fieldHandle = new InjectedFieldHandle(pointer, fieldInfo, target, instance, BindType.Fallback, ReleaseField);
+            IInjectedFieldHandle fieldHandle = new InjectedFieldHandle(pointer, fieldInfo, target, instance, BindType.Fallback, legacyAttribute, ReleaseField);
             _diContainer.Fallback.InjectedFieldHandles.Add(((IInternalInjectionHandle)fieldHandle).Id, fieldHandle);
             return fieldHandle;
         }
 
         /// <summary>
-        /// Validates the target and looks up the binding of every <c>[Inject]</c> field, without creating or setting anything.
+        /// Validates the target and looks up the binding of every injectable field (<c>[Inject]</c> or a legacy attribute of the fallback resolver),
+        /// without creating or setting anything. <c>legacyAttribute</c> is the legacy attribute that makes the field injectable, <c>null</c> for <c>[Inject]</c>.
         /// A field resolved through the fallback resolver has no binding ids, it is marked by <c>throughFallback</c> instead.
         /// Throws the <see cref="InjectionFailedException"/> naming every field that cannot be resolved.
         /// </summary>
-        private (FieldInfo field, (Guid map, Guid binding) ids, bool throughFallback)[] ResolveBindingsForObject(object target, IInjectionLayerHandle layerHandle)
+        private (FieldInfo field, Type legacyAttribute, (Guid map, Guid binding) ids, bool throughFallback)[] ResolveBindingsForObject(object target, IInjectionLayerHandle layerHandle)
         {
             if (!target.GetType().IsClass) throw new InvalidInjectionTargetException($"Cannot inject non-class type {target.GetType().FullName}");
             ExtinguishedHandleException.ThrowIfExtinguished(layerHandle);
@@ -208,24 +213,26 @@ namespace BetterInjectionSystem.Resolvers
 
                 //An interface or abstract field only shows its fields through the type this layer binds to it, the layer caches the result
                 if (typeInfo.DependsOnAbstractType &&
-                    layer.HasCyclicDependencyThroughBindings(targetType, type => CyclicDependencyChecker.HasCyclicDependency(type, fieldType => GetBoundType(layer, fieldType))))
+                    layer.HasCyclicDependencyThroughBindings(targetType,
+                        type => CyclicDependencyChecker.HasCyclicDependency(type, fieldType => GetBoundType(layer, fieldType), CurrentInjectAttributes)))
                     throw new CyclicDependencyException(targetType);
 
                 //Look up the binding of every field and collect the ones that cannot be resolved
                 var exceptions = new List<ResolveFailedException>();
-                var bindings = new (FieldInfo field, (Guid map, Guid binding) ids, bool throughFallback)[typeInfo.InjectableFields.Length];
+                var bindings = new (FieldInfo field, Type legacyAttribute, (Guid map, Guid binding) ids, bool throughFallback)[typeInfo.InjectableFields.Length];
                 for (var i = 0; i < typeInfo.InjectableFields.Length; i++)
                 {
                     var fieldInfo = injectableFields[i];
+                    var legacyAttribute = typeInfo.LegacyAttributes[i];
                     if (_diContainer.ResolvesThroughFallback(layer, fieldInfo.FieldType))
                     {
-                        bindings[i] = (fieldInfo, default, true);
+                        bindings[i] = (fieldInfo, legacyAttribute, default, true);
                         continue;
                     }
 
                     if (!layer.TryResolveBindingDataForType(fieldInfo.FieldType, out var ids)) exceptions.Add(new ResolveFailedException(fieldInfo));
 
-                    bindings[i] = (fieldInfo, ids, false);
+                    bindings[i] = (fieldInfo, legacyAttribute, ids, false);
                 }
 
                 //failed to resolve all the types, so we throw and say injection failed
@@ -260,10 +267,13 @@ namespace BetterInjectionSystem.Resolvers
         private Type GetBoundType(InjectionLayer layer, Type type) =>
             !_diContainer.ResolvesThroughFallback(layer, type) && layer.TryResolveBindingDataForType(type, out var ids) ? _diContainer.Maps[ids.map][ids.binding].InstanceType : null;
 
+        /// <summary><c>[Inject]</c>, and the legacy attributes of the fallback resolver while one is registered. Called under the container lock.</summary>
+        private InjectAttributeSet CurrentInjectAttributes => _diContainer.Fallback?.InjectAttributes ?? InjectAttributeSet.Default;
+
         private TypeInjectionInfo GetTypeInfo(Type type)
         {
             if (_typeInfoCache.TryGetValue(type, out var info)) return info;
-            info = new TypeInjectionInfo(type);
+            info = new TypeInjectionInfo(type, CurrentInjectAttributes);
             _typeInfoCache.Add(type, info);
             return info;
         }
@@ -273,6 +283,22 @@ namespace BetterInjectionSystem.Resolvers
             lock (_diContainer.SyncLock)
             {
                 _typeInfoCache.Clear();
+            }
+        }
+
+        /// <summary>
+        /// The attributes that mark a field to inject changed (a fallback resolver with legacy attributes was registered or unregistered):
+        /// forgets the cached fields of every type and recomputes the types each pending deferred injection waits for. Called under the container lock.
+        /// A pending target left without injectable fields gets no required types, so the next processing injects it, which fails and reports why.
+        /// </summary>
+        internal void OnInjectAttributesChanged()
+        {
+            _typeInfoCache.Clear();
+            foreach (var pending in _pendingInjections.Values)
+            {
+                var target = ((IInternalInjectedObjectHandle)pending).Target;
+                pending.RequiredTypes.Clear();
+                pending.RequiredTypes.AddRange(GetTypeInfo(target.GetType()).InjectableFields.Select(x => x.FieldType));
             }
         }
 

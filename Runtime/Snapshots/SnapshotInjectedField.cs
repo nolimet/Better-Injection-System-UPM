@@ -21,6 +21,15 @@ namespace BetterInjectionSystem.Snapshots
         public BindType BindType { get; }
         public bool IsFallback => BindType == BindType.Fallback;
 
+        /// <summary>
+        /// The legacy attribute of the fallback resolver the field was injected because of, <c>null</c> when it is marked <c>[Inject]</c>.
+        /// Independent of <see cref="IsFallback"/>: such a field can get its value from a binding as well.
+        /// </summary>
+        [CanBeNull] public Type LegacyAttribute { get; }
+
+        /// <summary>Whether the field was injected because of a legacy attribute, and still has to be marked <c>[Inject]</c>.</summary>
+        public bool IsLegacy => LegacyAttribute != null;
+
         /// <summary><see cref="Guid.Empty"/> when resolved through the fallback resolver.</summary>
         public Guid MapId { get; }
 
@@ -43,7 +52,7 @@ namespace BetterInjectionSystem.Snapshots
         public bool Reassigned => InjectedInstanceKey != CurrentInstanceKey;
 
         public SnapshotInjectedField(int targetId, [NotNull] string fieldName, [NotNull] Type declaringType, [NotNull] Type requestedType, BindType bindType, Guid mapId, Guid bindingId,
-            Guid requestingLayerId, Guid ownerLayerId, int injectedInstanceKey, int currentInstanceKey)
+            Guid requestingLayerId, Guid ownerLayerId, int injectedInstanceKey, int currentInstanceKey, [CanBeNull] Type legacyAttribute = null)
         {
             TargetId = targetId;
             FieldName = fieldName;
@@ -56,6 +65,7 @@ namespace BetterInjectionSystem.Snapshots
             OwnerLayerId = ownerLayerId;
             InjectedInstanceKey = injectedInstanceKey;
             CurrentInstanceKey = currentInstanceKey;
+            LegacyAttribute = legacyAttribute;
         }
     }
 }

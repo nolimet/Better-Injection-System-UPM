@@ -46,6 +46,15 @@ namespace BetterInjectionSystem.Editor.Views
             return binding.AddedBaseTypes ? "AsAll: " + names : "as " + names;
         }
 
+        /// <summary>An attribute type as it is written on a field: "[OldInject]" for <c>OldInjectAttribute</c>.</summary>
+        public static string AttributeName(System.Type attribute)
+        {
+            var name = SnapshotTypeNames.Short(attribute);
+            const string suffix = "Attribute";
+            if (name.EndsWith(suffix, System.StringComparison.Ordinal) && name.Length > suffix.Length) name = name.Substring(0, name.Length - suffix.Length);
+            return $"[{name}]";
+        }
+
         public static string Plural(int count, string singular, string plural = null) => $"{count} {(count == 1 ? singular : plural ?? singular + "s")}";
     }
 }

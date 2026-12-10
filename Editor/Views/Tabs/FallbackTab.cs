@@ -44,18 +44,45 @@ namespace BetterInjectionSystem.Editor.Views.Tabs
             _content.Add(new CaptionRow("Supplies", $"{InspectorText.Plural(fallback.ResolvedTypes.Count, "type")} to {InspectorText.Plural(fields, "injected field")} " +
                                                      $"and {InspectorText.Plural(handles, "handle")}"));
 
-            if (fallback.ResolvedTypes.Count == 0)
+            if (fallback.LegacyInjectAttributes.Count > 0)
             {
-                _content.Add(new MessageBox("Nothing has been resolved through it yet."));
-                return;
+                var attributes = new Line();
+                foreach (var attribute in fallback.LegacyInjectAttributes)
+                    attributes.Add(new Chip(InspectorText.AttributeName(attribute), ChipKind.Fallback, SnapshotTypeNames.Full(attribute)));
+                _content.Add(new CaptionRow("Injects fields marked", attributes));
             }
 
-            _content.Add(unbound == 0
-                ? new MessageBox("Every type it supplies is bound by a layer as well. Once the fallback resolver is unregistered, those bindings take over.")
-                : new MessageBox($"{InspectorText.Plural(unbound, "type")} still {(unbound == 1 ? "has" : "have")} no binding on any layer. Bind them in a map to migrate them " +
-                                   "away from the fallback resolver.", HelpBoxMessageType.Warning));
+            if (fallback.ResolvedTypes.Count == 0) _content.Add(new MessageBox("Nothing has been resolved through it yet."));
+            else
+                _content.Add(unbound == 0
+                    ? new MessageBox("Every type it supplies is bound by a layer as well. Once the fallback resolver is unregistered, those bindings take over.")
+                    : new MessageBox($"{InspectorText.Plural(unbound, "type")} still {(unbound == 1 ? "has" : "have")} no binding on any layer. Bind them in a map to migrate them " +
+                                     "away from the fallback resolver.", HelpBoxMessageType.Warning));
 
             foreach (var type in fallback.ResolvedTypes) _content.Add(TypeSection(query, type));
+
+            if (fallback.LegacyInjectAttributes.Count > 0) _content.Add(LegacyFieldsSection(query, fallback));
+        }
+
+        /// <summary>The fields injected because of a legacy attribute instead of <c>[Inject]</c>: they stop being injected once the fallback resolver is unregistered.</summary>
+        private VisualElement LegacyFieldsSection(InjectionSnapshotQuery query, SnapshotFallback fallback)
+        {
+            var section = new Section($"Fields marked with a legacy attribute  ·  {fallback.LegacyFields.Count}");
+            if (fallback.LegacyFields.Count == 0)
+            {
+                section.Add(new MessageBox("No field has been injected because of a legacy attribute yet."));
+                return section;
+            }
+
+            section.Add(new MessageBox($"{InspectorText.Plural(fallback.LegacyFields.Count, "field")} {(fallback.LegacyFields.Count == 1 ? "is" : "are")} only injected because of " +
+                                       "a legacy attribute. Mark them [Inject]: once the fallback resolver is unregistered they are no longer injected.",
+                HelpBoxMessageType.Warning));
+            section.Add(CappedList.Create(fallback.LegacyFields, field => new Line(
+                new TypeLink(field.DeclaringType, Navigator),
+                new TextLabel("." + field.FieldName),
+                new Chip(InspectorText.AttributeName(field.Attribute), ChipKind.Warning, $"Marked {SnapshotTypeNames.Full(field.Attribute)} instead of [Inject]"),
+                new MutedLabel($"{SnapshotTypeNames.Short(field.FieldType)}, {InspectorText.Plural(query.LegacyFieldInjections(field).Count(), "injected object")}"))));
+            return section;
         }
 
         private VisualElement TypeSection(InjectionSnapshotQuery query, SnapshotFallbackType entry)

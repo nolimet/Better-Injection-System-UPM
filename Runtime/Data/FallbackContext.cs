@@ -1,6 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Reflection;
 using BetterInjectionSystem.Data.Handles;
+using BetterInjectionSystem.Helpers;
 using BetterInjectionSystem.Interfaces;
 
 namespace BetterInjectionSystem.Data
@@ -15,7 +17,16 @@ namespace BetterInjectionSystem.Data
         internal readonly FallbackResolverHandle Handle;
         internal readonly Action<object> ForceReleasedHandler;
 
+        /// <summary><c>[Inject]</c> and the <see cref="IFallbackResolver.LegacyInjectAttributes"/> read at registration.</summary>
+        internal readonly InjectAttributeSet InjectAttributes;
+
         internal bool IsDisposed { get; set; }
+
+        /// <summary>
+        /// Every field injected because of a legacy attribute since the fallback resolver was registered, with that attribute.
+        /// Its warning has been logged; the inspector lists them as still to be migrated to <c>[Inject]</c>.
+        /// </summary>
+        internal readonly Dictionary<FieldInfo, Type> LegacyInjectedFields = new();
 
         /// <summary>Types resolved through the fallback at least once. They keep resolving through it, also once a layer binds them.</summary>
         internal readonly HashSet<Type> ResolvedTypes = new();
@@ -33,9 +44,10 @@ namespace BetterInjectionSystem.Data
         internal readonly Dictionary<Guid, IInjectionInstanceHandle> InstanceHandles = new();
         internal readonly Dictionary<Guid, IInjectedFieldHandle> InjectedFieldHandles = new();
 
-        public FallbackContext(IFallbackResolver resolver, FallbackResolverHandle handle, Action<FallbackContext, object> onForceReleased)
+        public FallbackContext(IFallbackResolver resolver, InjectAttributeSet injectAttributes, FallbackResolverHandle handle, Action<FallbackContext, object> onForceReleased)
         {
             Resolver = resolver;
+            InjectAttributes = injectAttributes;
             Handle = handle;
             ForceReleasedHandler = instance => onForceReleased(this, instance);
         }

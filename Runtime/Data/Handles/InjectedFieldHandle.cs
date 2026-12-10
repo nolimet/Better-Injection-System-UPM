@@ -13,6 +13,7 @@ namespace BetterInjectionSystem.Data.Handles
         private object _injectedInstance;
         private readonly FieldInfo _fieldInfo;
         private readonly BindType _bindType;
+        private readonly Type _legacyAttribute;
 
         private Action<InjectedFieldHandle> _releaseFunc;
         private bool _isDisposed;
@@ -24,9 +25,11 @@ namespace BetterInjectionSystem.Data.Handles
         BindType IInjectedFieldHandle.BindingType => _bindType;
         object IInjectedFieldHandle.Instance => _fieldInfo?.GetValue(_target);
         object IInjectedFieldHandle.InjectedInstance => _injectedInstance;
+        Type IInjectedFieldHandle.LegacyAttribute => _legacyAttribute;
         public bool IsExtinguished => _isDisposed;
 
-        public InjectedFieldHandle(BindingPointer bindingPointer, FieldInfo fieldInfo, object target, object injectedInstance, BindType bindType, Action<InjectedFieldHandle> releaseFunc)
+        public InjectedFieldHandle(BindingPointer bindingPointer, FieldInfo fieldInfo, object target, object injectedInstance, BindType bindType, Type legacyAttribute,
+            Action<InjectedFieldHandle> releaseFunc)
         {
             _id = Guid.NewGuid();
             _bindingPointer = bindingPointer;
@@ -34,6 +37,7 @@ namespace BetterInjectionSystem.Data.Handles
             _injectedInstance = injectedInstance;
             _fieldInfo = fieldInfo;
             _bindType = bindType;
+            _legacyAttribute = legacyAttribute;
             _releaseFunc = releaseFunc;
         }
 

@@ -44,6 +44,16 @@ namespace BetterInjectionSystem.Samples.Unity._17_Fallback_Resolver
         }
     }
 
+    // Not migrated yet: still marks its field with the old system's attribute. The injector fills it while LegacyBridge is registered
+    // (logs a warning the first time), migrating it means replacing [OldInject] with [Inject].
+    // The sample's .globalconfig lists [OldInject] for the analyzer as well, so the field gets no "never assigned" warning
+    public class ScoreLogger
+    {
+        [OldInject] private readonly ScoreService _score;
+
+        public void LogScore() => Debug.Log($"Logged score: {_score.Score}");
+    }
+
     public class ScoreMap : IInjectionMap
     {
         public void Construct(DiContainer container)

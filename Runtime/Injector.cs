@@ -138,6 +138,11 @@ namespace BetterInjectionSystem
         /// every <c>[Inject]</c> field holding that instance is set to <c>null</c> and its instance handles are extinguished, like releasing a map does.
         /// </para>
         /// <para>
+        /// While it is registered, fields marked with one of its <see cref="IFallbackResolver.LegacyInjectAttributes"/> are injected like <c>[Inject]</c> fields
+        /// (bindings first, then the fallback resolver). A warning is logged the first time a field is injected because of one. Once it is unregistered they are
+        /// no longer injected, fields already injected from a binding keep their value.
+        /// </para>
+        /// <para>
         /// Registering it completes the pending <see cref="DeferInjection{T}"/> injections that only waited for types it can resolve, their callbacks are invoked before this method returns.
         /// Disposing the returned handle, or <see cref="InjectionLayerManager.ClearRootLayer"/>, unregisters it and releases everything resolved through it.
         /// </para>
@@ -145,6 +150,9 @@ namespace BetterInjectionSystem
         /// <param name="resolver">The fallback resolver. Cannot be null.</param>
         /// <returns>A handle that unregisters the fallback resolver when disposed.</returns>
         /// <exception cref="ArgumentNullException">Thrown when <paramref name="resolver"/> is <c>null</c>.</exception>
+        /// <exception cref="ArgumentException">
+        /// Thrown when <see cref="IFallbackResolver.LegacyInjectAttributes"/> of <paramref name="resolver"/> is <c>null</c>, or contains <c>null</c> or a type that is not an attribute.
+        /// </exception>
         /// <exception cref="InvalidOperationException">Thrown when a fallback resolver is already registered.</exception>
         [MustUseReturnValue]
         public static IFallbackResolverHandle RegisterFallbackResolver([NotNull] IFallbackResolver resolver) => Container.RegisterFallbackResolver(resolver);

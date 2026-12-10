@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -17,6 +18,8 @@ namespace BetterInjectionSystem.Analyzers.Rules
     /// <item>BIS011 (info): the type is a base class. Either derived types in this assembly declare <c>[Inject]</c> fields, or the type
     /// is public and may be derived from elsewhere.</item>
     /// </list>
+    /// Fields marked with a legacy inject attribute listed in <c>bis.legacy_inject_attributes</c> count as <c>[Inject]</c> fields, the injector
+    /// sets them while the fallback resolver that lists them is registered.
     /// The runtime check in the injector stays, it covers what this analyzer can't see or what is suppressed.
     /// </summary>
     [DiagnosticAnalyzer(LanguageNames.CSharp)]
@@ -32,7 +35,7 @@ namespace BetterInjectionSystem.Analyzers.Rules
             Present,
 
             /// <summary>
-            /// A type in the hierarchy comes from another assembly that can use <c>[Inject]</c>. The compiler does not import the private
+            /// A type in the hierarchy comes from another assembly that can use <c>[Inject]</c> (or a legacy inject attribute). The compiler does not import the private
             /// fields of referenced assemblies, so whether it declares any can't be known.
             /// </summary>
             Unknown
@@ -49,19 +52,21 @@ namespace BetterInjectionSystem.Analyzers.Rules
             context.RegisterCompilationStartAction(start =>
             {
                 var injector = start.Compilation.GetTypeByMetadataName(InjectorMetadataName);
-                var injectAttribute = start.Compilation.GetTypeByMetadataName(InjectAttributeHelper.MetadataName);
-                if (injector is null || injectAttribute is null) return;
+                var helper = InjectAttributeHelper.Create(start.Compilation, start.Options);
+                if (injector is null || helper is null) return;
 
                 var compilation = start.Compilation;
-                // Only built when a target without [Inject] fields is found, most compilations never need it.
-                var typesDeclaringInjectFields = new Lazy<ImmutableArray<INamedTypeSymbol>>(() => CollectTypesDeclaringInjectFields(compilation.Assembly.GlobalNamespace, injectAttribute));
+                // Only built when a target without [Inject] fields is found, most compilations never need it. One per configured set of attributes.
+                var typesDeclaringInjectFields = new ConcurrentDictionary<InjectAttributes, Lazy<ImmutableArray<INamedTypeSymbol>>>();
+                ImmutableArray<INamedTypeSymbol> TypesDeclaringInjectFields(InjectAttributes attributes) =>
+                    typesDeclaringInjectFields.GetOrAdd(attributes, a => new Lazy<ImmutableArray<INamedTypeSymbol>>(() => CollectTypesDeclaringInjectFields(compilation.Assembly.GlobalNamespace, a))).Value;
 
-                start.RegisterOperationAction(c => AnalyzeInvocation(c, injector, injectAttribute, typesDeclaringInjectFields), OperationKind.Invocation);
+                start.RegisterOperationAction(c => AnalyzeInvocation(c, injector, helper, TypesDeclaringInjectFields), OperationKind.Invocation);
             });
         }
 
-        private static void AnalyzeInvocation(OperationAnalysisContext context, INamedTypeSymbol injector, INamedTypeSymbol injectAttribute,
-            Lazy<ImmutableArray<INamedTypeSymbol>> typesDeclaringInjectFields)
+        private static void AnalyzeInvocation(OperationAnalysisContext context, INamedTypeSymbol injector, InjectAttributeHelper helper,
+            Func<InjectAttributes, ImmutableArray<INamedTypeSymbol>> typesDeclaringInjectFields)
         {
             var invocation = (IInvocationOperation)context.Operation;
             var method = invocation.TargetMethod;
@@ -76,7 +81,8 @@ namespace BetterInjectionSystem.Analyzers.Rules
             // object, interfaces, type parameters and structs say nothing about the runtime type, the injector checks those.
             if (target.Type is not INamedTypeSymbol { TypeKind: TypeKind.Class } type || type.SpecialType == SpecialType.System_Object) return;
 
-            if (GetInjectFieldState(type, injectAttribute, context.Compilation) != InjectFieldState.None) return;
+            var attributes = helper.For(invocation.Syntax.SyntaxTree);
+            if (GetInjectFieldState(type, attributes, context.Compilation) != InjectFieldState.None) return;
 
             var location = argument.Syntax.GetLocation();
 
@@ -86,7 +92,7 @@ namespace BetterInjectionSystem.Analyzers.Rules
                 return;
             }
 
-            var derivedTypes = typesDeclaringInjectFields.Value
+            var derivedTypes = typesDeclaringInjectFields(attributes)
                 .Where(candidate => InheritsFrom(candidate, type))
                 .Select(candidate => candidate.Name)
                 .OrderBy(name => name, StringComparer.Ordinal)
@@ -110,32 +116,21 @@ namespace BetterInjectionSystem.Analyzers.Rules
             context.ReportDiagnostic(Diagnostic.Create(DiagnosticRules.InjectionTargetMayHaveNoInjectFieldsRule, location, type.Name, string.Empty));
         }
 
-        /// <summary>Walks the type and its base types the same way the injector does, <c>object</c> excluded.</summary>
-        private static InjectFieldState GetInjectFieldState(INamedTypeSymbol type, INamedTypeSymbol injectAttribute, Compilation compilation)
+        /// <summary>
+        /// Walks the type and its base types the same way the injector does, <c>object</c> excluded. An assembly that doesn't reference the
+        /// injection system or a legacy inject attribute, such as UnityEngine or the BCL, can't declare injected fields.
+        /// </summary>
+        private static InjectFieldState GetInjectFieldState(INamedTypeSymbol type, InjectAttributes attributes, Compilation compilation)
         {
             for (var current = type; current != null && current.SpecialType != SpecialType.System_Object; current = current.BaseType)
             {
-                if (InjectAttributeHelper.DeclaresInjectField(current, injectAttribute)) return InjectFieldState.Present;
+                if (attributes.DeclaresInjectedField(current)) return InjectFieldState.Present;
                 if (!SymbolEqualityComparer.Default.Equals(current.ContainingAssembly, compilation.Assembly) &&
-                    CanUseInjectAttribute(current.ContainingAssembly, injectAttribute.ContainingAssembly))
+                    attributes.CanDeclareInjectedFields(current.ContainingAssembly))
                     return InjectFieldState.Unknown;
             }
 
             return InjectFieldState.None;
-        }
-
-        /// <summary>An assembly that doesn't reference the injection system, such as UnityEngine or the BCL, can't declare <c>[Inject]</c> fields.</summary>
-        private static bool CanUseInjectAttribute(IAssemblySymbol assembly, IAssemblySymbol injectionAssembly)
-        {
-            var injectionAssemblyName = injectionAssembly.Identity.Name;
-            if (assembly.Identity.Name == injectionAssemblyName) return true;
-
-            foreach (var module in assembly.Modules)
-            foreach (var reference in module.ReferencedAssemblies)
-                if (reference.Name == injectionAssemblyName)
-                    return true;
-
-            return false;
         }
 
         private static bool InheritsFrom(INamedTypeSymbol candidate, INamedTypeSymbol baseType)
@@ -157,7 +152,7 @@ namespace BetterInjectionSystem.Analyzers.Rules
             return true;
         }
 
-        private static ImmutableArray<INamedTypeSymbol> CollectTypesDeclaringInjectFields(INamespaceSymbol globalNamespace, INamedTypeSymbol injectAttribute)
+        private static ImmutableArray<INamedTypeSymbol> CollectTypesDeclaringInjectFields(INamespaceSymbol globalNamespace, InjectAttributes attributes)
         {
             var result = ImmutableArray.CreateBuilder<INamedTypeSymbol>();
             var pending = new Stack<INamespaceOrTypeSymbol>();
@@ -173,7 +168,7 @@ namespace BetterInjectionSystem.Analyzers.Rules
                 }
                 else if (current is INamedTypeSymbol type)
                 {
-                    if (type.TypeKind == TypeKind.Class && InjectAttributeHelper.DeclaresInjectField(type, injectAttribute)) result.Add(type);
+                    if (type.TypeKind == TypeKind.Class && attributes.DeclaresInjectedField(type)) result.Add(type);
                     foreach (var nested in type.GetTypeMembers())
                         pending.Push(nested);
                 }

@@ -251,6 +251,10 @@ namespace BetterInjectionSystem.Editor.Views.Tabs
             var card = new Card();
             var header = new Line(new TitleLabel(field.FieldName), new TypeLink(field.RequestedType, Navigator));
             if (field.DeclaringType != target.TargetType) header.Add(new MutedLabel($"declared in {SnapshotTypeNames.Short(field.DeclaringType)}"));
+            if (field.IsLegacy)
+                header.Add(new Chip(InspectorText.AttributeName(field.LegacyAttribute), ChipKind.Warning,
+                    $"Injected because it is marked {SnapshotTypeNames.Full(field.LegacyAttribute)}, a legacy attribute of the fallback resolver. " +
+                    "Mark it [Inject]: once the fallback resolver is unregistered it is no longer injected."));
             card.Add(header);
 
             if (field.IsFallback) AddFallbackProvenance(card, field);

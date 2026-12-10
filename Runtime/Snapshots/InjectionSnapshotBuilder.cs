@@ -123,7 +123,7 @@ namespace BetterInjectionSystem.Snapshots
                     var ownerLayerId = fieldHandle.BindingType == BindType.Fallback ? Guid.Empty : GetOwnerLayerId(pointer.MapId);
 
                     fields.Add(new SnapshotInjectedField(targetId, fieldInfo.Name, fieldInfo.DeclaringType ?? target.GetType(), fieldInfo.FieldType, fieldHandle.BindingType,
-                        pointer.MapId, pointer.BindingId, pointer.LayerId, ownerLayerId, injectedKey, currentKey));
+                        pointer.MapId, pointer.BindingId, pointer.LayerId, ownerLayerId, injectedKey, currentKey, fieldHandle.LegacyAttribute));
                 }
 
                 _targets.Add(new SnapshotInjectedTarget(targetId, target.GetType(), layerId, handle is DeferredInjectionHandle, fields, new WeakReference(target)));
@@ -162,7 +162,13 @@ namespace BetterInjectionSystem.Snapshots
                     fallback.OverrideWarnedTypes.Contains(type)))
                 .ToArray();
 
-            return new SnapshotFallback(fallback.Resolver.GetType(), types);
+            var legacyFields = fallback.LegacyInjectedFields
+                .Select(entry => new SnapshotLegacyField(entry.Key.DeclaringType ?? entry.Key.ReflectedType ?? typeof(object), entry.Key.Name, entry.Key.FieldType, entry.Value))
+                .OrderBy(x => x.DeclaringType.FullName, StringComparer.Ordinal)
+                .ThenBy(x => x.FieldName, StringComparer.Ordinal)
+                .ToArray();
+
+            return new SnapshotFallback(fallback.Resolver.GetType(), types, fallback.InjectAttributes.LegacyAttributes.ToArray(), legacyFields);
         }
 
         /// <summary>The key of <paramref name="instance"/> within this snapshot, the same for the same object everywhere. 0 for <c>null</c>.</summary>

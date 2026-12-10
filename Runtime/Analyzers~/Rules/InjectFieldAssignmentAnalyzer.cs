@@ -9,7 +9,8 @@ namespace BetterInjectionSystem.Analyzers.Rules
     /// <summary>
     /// Reports every write to an <c>[Inject]</c> field: an initializer, an assignment anywhere in code (constructors and
     /// object initializers included), an increment, or passing it as <c>ref</c>/<c>out</c>. The injector owns these fields,
-    /// a value written by hand is either overwritten on injection or hides a missing one.
+    /// a value written by hand is either overwritten on injection or hides a missing one. Fields marked with a legacy inject attribute
+    /// are checked too when <c>bis.legacy_inject_attributes_apply_rules</c> is <c>true</c>.
     /// </summary>
     [DiagnosticAnalyzer(LanguageNames.CSharp)]
     public sealed class InjectFieldAssignmentAnalyzer : DiagnosticAnalyzer
@@ -24,29 +25,29 @@ namespace BetterInjectionSystem.Analyzers.Rules
 
             context.RegisterCompilationStartAction(start =>
             {
-                var injectAttribute = start.Compilation.GetTypeByMetadataName(InjectAttributeHelper.MetadataName);
-                if (injectAttribute is null) return;
+                var helper = InjectAttributeHelper.Create(start.Compilation, start.Options);
+                if (helper is null) return;
 
-                start.RegisterOperationAction(c => AnalyzeFieldInitializer(c, injectAttribute), OperationKind.FieldInitializer);
-                start.RegisterOperationAction(c => AnalyzeFieldReference(c, injectAttribute), OperationKind.FieldReference);
+                start.RegisterOperationAction(c => AnalyzeFieldInitializer(c, helper), OperationKind.FieldInitializer);
+                start.RegisterOperationAction(c => AnalyzeFieldReference(c, helper), OperationKind.FieldReference);
             });
         }
 
-        private static void AnalyzeFieldInitializer(OperationAnalysisContext context, INamedTypeSymbol injectAttribute)
+        private static void AnalyzeFieldInitializer(OperationAnalysisContext context, InjectAttributeHelper helper)
         {
             var initializer = (IFieldInitializerOperation)context.Operation;
+            var attributes = helper.For(initializer.Syntax.SyntaxTree);
 
             foreach (var field in initializer.InitializedFields)
-                if (InjectAttributeHelper.HasInject(field, injectAttribute))
-                    Report(context, initializer.Syntax.GetLocation(), field);
+                Report(context, initializer.Syntax.GetLocation(), field, attributes.GetCheckedAttributeName(field));
         }
 
-        private static void AnalyzeFieldReference(OperationAnalysisContext context, INamedTypeSymbol injectAttribute)
+        private static void AnalyzeFieldReference(OperationAnalysisContext context, InjectAttributeHelper helper)
         {
             var reference = (IFieldReferenceOperation)context.Operation;
+            if (!IsWrittenTo(reference)) return;
 
-            if (IsWrittenTo(reference) && InjectAttributeHelper.HasInject(reference.Field, injectAttribute))
-                Report(context, reference.Syntax.GetLocation(), reference.Field);
+            Report(context, reference.Syntax.GetLocation(), reference.Field, helper.For(reference.Syntax.SyntaxTree).GetCheckedAttributeName(reference.Field));
         }
 
         private static bool IsWrittenTo(IOperation reference)
@@ -69,7 +70,10 @@ namespace BetterInjectionSystem.Analyzers.Rules
             }
         }
 
-        private static void Report(OperationAnalysisContext context, Location location, IFieldSymbol field) =>
-            context.ReportDiagnostic(Diagnostic.Create(DiagnosticRules.InjectFieldMustNotBeAssignedRule, location, field.Name));
+        private static void Report(OperationAnalysisContext context, Location location, IFieldSymbol field, string? attribute)
+        {
+            if (attribute != null)
+                context.ReportDiagnostic(Diagnostic.Create(DiagnosticRules.InjectFieldMustNotBeAssignedRule, location, field.Name, attribute));
+        }
     }
 }

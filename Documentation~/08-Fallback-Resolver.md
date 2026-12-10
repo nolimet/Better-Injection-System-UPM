@@ -11,6 +11,9 @@ public class LegacyBridge : IFallbackResolver
     public bool CanResolve(Type type) => OldLocator.Has(type);           // must not create anything
     public object Resolve(Type type) => OldLocator.Get(type);            // non-null, assignable to type
     public void Release(Type type, object instance) => OldLocator.Unref(instance);
+
+    // the old system's own [Inject], empty when there is none
+    public IReadOnlyList<Type> LegacyInjectAttributes { get; } = new[] { typeof(OldSystem.InjectAttribute) };
 }
 
 private IFallbackResolverHandle _fallback;
@@ -31,6 +34,51 @@ private void OnDestroy() => _fallback.Dispose();
 
 Warnings are logged the first time a type is resolved through the fallback, and the first time a layer binding is
 skipped because of rule 2. Together they list what still has to be migrated.
+
+## Legacy inject attributes
+
+`LegacyInjectAttributes` lists the old system's own inject attributes. While the fallback resolver is registered, a
+field marked with one of them is injected as if it were marked `[Inject]`, so classes written for the old system work
+before their attributes are changed:
+
+```csharp
+public class ScoreLogger
+{
+    [OldSystem.Inject] private readonly ScoreService _score;   // injected while LegacyBridge is registered
+}
+```
+
+- **They resolve like `[Inject]` fields**: bindings first, then the fallback resolver, all-or-nothing together with the
+  target's other fields, and followed by the cycle check. The attribute only decides *whether* a field is injected,
+  not *where* its value comes from.
+- **Only fields.** Properties, methods and constructors with the attribute are ignored, and so are the attribute's own
+  settings (an id, optional): every listed field is required.
+- **Read once.** `RegisterFallbackResolver` reads the list once; later changes aren't seen. It throws an
+  `ArgumentException` when the list is `null`, or contains `null` or a type that isn't an attribute, and nothing is
+  registered then. Listing `InjectAttribute` itself changes nothing.
+- **A warning per field.** The first time a field is injected because of a legacy attribute, a warning names the field
+  and the attribute. A field that also has `[Inject]` is a normal `[Inject]` field and isn't warned about.
+- **Only while registered.** Once the fallback resolver is unregistered, injections no longer see these fields: a
+  target with only legacy fields throws an `InvalidInjectionTargetException`, and the others are injected without them.
+  Fields that were already injected from a binding keep their value (fields from the fallback resolver are released, as
+  below).
+- **Deferred injections follow along.** Registering the fallback resolver makes a pending
+  [deferred injection](06-Deferred-Injection.md) wait for its legacy fields as well. Unregistering it drops them again,
+  which completes a pending injection that only waited for a legacy field, or fails one that has no injectable fields
+  left (its `onFailed` gets the `InvalidInjectionTargetException`).
+- **Tell the analyzer about them.** The analyzer can't see which fallback resolver is registered at runtime, so it only
+  knows `[Inject]` until the project lists the same attributes in its `bis.legacy_inject_attributes` option (an
+  `.editorconfig`, or a `.globalconfig`, which is what Unity reads). Then a legacy field gets no "never assigned"
+  (CS0649) or CS8618 warning, and `Inject` on a target with only legacy fields isn't reported (BIS010/BIS011). The
+  `readonly` and no-initializer rules (BIS012, BIS003) only check them with
+  `bis.legacy_inject_attributes_apply_rules = true`. The analyzer can't check that the option matches
+  `LegacyInjectAttributes`, so keep both lists in sync by hand. See the
+  [analyzer README](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.2/Documentation~/Analyzers.md#legacy-inject-attributes).
+
+  ```ini
+  [*.cs]
+  bis.legacy_inject_attributes = OldSystem.InjectAttribute
+  ```
 
 ## Ownership: the fallback decides
 
@@ -58,7 +106,8 @@ The container never caches, creates or disposes fallback instances, and asks `Ca
 
 Disposing its handle, or `ClearRootLayer()`, unregisters the fallback resolver. Everything resolved through it is
 released (`Release` is called for each instance), those fields are set to `null`, and their instance handles are
-extinguished. A later registration starts with a clean list of types.
+extinguished. Its legacy inject attributes stop counting (see [Legacy inject attributes](#legacy-inject-attributes)).
+A later registration starts with a clean list of types and warnings.
 
 ## Rules for implementing one
 
@@ -72,12 +121,14 @@ extinguished. A later registration starts with a clean list of types.
 In Unity, the *Fallback resolver* tab of the Inspector window (**Window > Better Injection System > Inspector**) lists:
 - every type that went through the fallback resolver, with the layers it was resolved on;
 - the fields and handles it supplied;
-- whether any layer binds the type yet.
+- whether any layer binds the type yet;
+- its legacy inject attributes and every field injected because of one, which still has to be marked `[Inject]`.
 
 A type no layer binds still needs a binding. A type that is bound keeps coming from the fallback resolver until it is
 unregistered or stops resolving the type (see [When it is asked](#when-it-is-asked)), so that binding is ready to take
-over. The *Injections* tab shows, per injected field, whether it came from the fallback resolver or from a binding.
+over. The *Injections* tab shows, per injected field, whether it came from the fallback resolver or from a binding, and
+flags a field injected because of a legacy attribute.
 
-See the [Fallback Resolver sample](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.0/Samples~/17_Fallback_Resolver/README.md).
+See the [Fallback Resolver sample](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.2/Samples~/17_Fallback_Resolver/README.md).
 
 Next: [Unity patterns](09-Unity-Patterns.md).

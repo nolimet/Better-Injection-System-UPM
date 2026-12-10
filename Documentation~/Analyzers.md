@@ -3,10 +3,11 @@
 A Roslyn analyzer that ships with BetterInjectionSystem. It reports mistakes in the editor and at build time that would
 otherwise only show up at runtime, or not at all, and it removes compiler warnings that don't apply to injected fields.
 
-The [main README](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.0/README.md#analyzer-features) has the short overview. This page goes through every rule: what it
+The [main README](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.2/README.md#analyzer-features) has the short overview. This page goes through every rule: what it
 reports, why, an example that triggers it with the fix, and what it deliberately leaves to the runtime checks.
 
 - [Configuring severities](#configuring-severities)
+- [Legacy inject attributes](#legacy-inject-attributes)
 - Bindings: [BIS001](#bis001-as-type-not-a-base-type) · [BIS002](#bis002-except-type-not-a-base-type)
 - Inject fields: [BIS003](#bis003-inject-field-is-assigned) · [BIS012](#bis012-inject-field-is-not-readonly)
 - Handles: [BIS004 / BIS005](#bis004--bis005-instance-handles) · [BIS006 / BIS007](#bis006--bis007-map-handles) ·
@@ -32,7 +33,80 @@ dotnet_diagnostic.BIS012.severity = none
 
 A single occurrence can be silenced with `#pragma warning disable BIS004` / `#pragma warning restore BIS004`. The
 suppressions (BISS001, BISS002) can't be configured per id; they only ever remove compiler warnings on `[Inject]`
-fields.
+fields (and on fields marked with a [legacy inject attribute](#legacy-inject-attributes)).
+
+Unity doesn't read `.editorconfig` files. It reads `.globalconfig` files instead: `Assets/Default.globalconfig` for every
+assembly, or one next to an assembly definition (any name), which replaces `Default.globalconfig` for that assembly
+instead of adding to it. A global config starts with `is_global = true` and has no sections:
+
+```ini
+is_global = true
+dotnet_diagnostic.BIS005.severity = warning
+```
+
+## Legacy inject attributes
+
+A [fallback resolver](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.2/Documentation~/08-Fallback-Resolver.md#legacy-inject-attributes) can list the old injection
+system's inject attributes in `LegacyInjectAttributes`; while it is registered, the injector sets fields marked with
+them like `[Inject]` fields. The analyzer can't see which fallback resolver will be registered, so by default it only
+knows `[Inject]`: a legacy field gets CS0649 ("never assigned") or CS8618, and no rule looks at it. Tell the analyzer
+about the same attributes with two options:
+
+| Option                                     | Value                                                                                                                     |
+|--------------------------------------------|---------------------------------------------------------------------------------------------------------------------------|
+| `bis.legacy_inject_attributes`             | Full metadata names of the attributes, separated by commas or semicolons                                                  |
+| `bis.legacy_inject_attributes_apply_rules` | `true` also checks the fields with BIS003 and BIS012. Off by default (any other value), so unmigrated code keeps building |
+
+```ini
+[*.cs]
+bis.legacy_inject_attributes = Zenject.InjectAttribute, OldSystem.InjectAttribute
+bis.legacy_inject_attributes_apply_rules = true
+```
+
+```csharp
+public class ScoreLogger
+{
+    [Zenject.Inject] private readonly ScoreService _score;   // OK, BISS001 removes CS0649 like on an [Inject] field
+    [Zenject.Inject] private ScoreService _other;            // BIS012 with apply_rules: '_other' is an [Inject] field, make it readonly
+}
+```
+
+What a listed attribute changes:
+
+- **Suppressions (always):** BISS001 and BISS002 remove CS0649 and CS8618 on its fields, as on `[Inject]` fields.
+- **BIS010 / BIS011 (always):** its instance fields count as injected fields, so injecting a target that only has
+  legacy fields is not reported. Types from other assemblies that reference the attribute's assembly are skipped, like
+  those that reference BetterInjectionSystem.
+- **BIS003 / BIS012 (with `bis.legacy_inject_attributes_apply_rules = true`):** its fields are checked like `[Inject]`
+  fields. The message names the attribute as written on the field: `'_score' is an [OldInject] field, only the injector may assign it`.
+- **Derived attributes count:** a field marked with an attribute derived from a listed one is a legacy field too, as
+  at runtime. A field marked with both `[Inject]` and a legacy attribute is an `[Inject]` field.
+
+**Names.** Each name is the type's full metadata name: namespace and type, `+` before a nested type
+(`OldSystem.Container+InjectAttribute`), with or without `global::`. The `Attribute` suffix is part of the name. A name
+the compilation can't find is ignored without a warning: a typo, a type in an assembly the project doesn't reference,
+or a name two referenced assemblies define. When the warnings stay, check the name first. Listing
+`BetterInjectionSystem.Attributes.InjectAttribute` changes nothing.
+
+**Where it is read.** The options are read per file, from the `.editorconfig` sections that cover it or from a global
+config for the whole project. Each check uses the file it looks at: the suppressions and BIS012 the file declaring the
+field, BIS003 the file writing it, BIS010/BIS011 the file with the `Inject` call. Set the options for every file
+(`[*.cs]`, or a global config) so they agree.
+
+**Unity:** put them in a `.globalconfig` (see [Configuring severities](#configuring-severities)): in
+`Assets/Default.globalconfig`, or next to the assembly definition of the assemblies with legacy fields. Remember that a
+`.globalconfig` next to an assembly definition replaces `Default.globalconfig` for that assembly, so repeat any other
+options there. Sample 17 ships one next to its assembly definition:
+
+```ini
+is_global = true
+bis.legacy_inject_attributes = BetterInjectionSystem.Samples.Unity._17_Fallback_Resolver.OldInjectAttribute
+```
+
+**Not covered:** the analyzer can't compare the option with the `LegacyInjectAttributes` of the fallback resolver that
+is registered at runtime. An attribute listed only in the option silences the warnings on fields the injector never
+sets; one listed only in `LegacyInjectAttributes` leaves its fields with the compiler warnings. Keep both lists in
+sync, and remove an attribute from both once its fields are migrated to `[Inject]`.
 
 ---
 
@@ -109,7 +183,8 @@ public class Player
 }
 ```
 
-Reading the field is fine.
+Reading the field is fine. Fields marked with a [legacy inject attribute](#legacy-inject-attributes) are only checked
+with `bis.legacy_inject_attributes_apply_rules = true`.
 
 ### BIS012: Inject field is not readonly
 
@@ -123,7 +198,8 @@ reject every other write, which catches more than BIS003 can on its own.
 [Inject] private readonly ScoreService _score;    // OK
 ```
 
-**Not covered:** static and const fields. The injector ignores static fields.
+**Not covered:** static and const fields. The injector ignores static fields. Fields marked with a
+[legacy inject attribute](#legacy-inject-attributes) are only checked with `bis.legacy_inject_attributes_apply_rules = true`.
 
 ---
 
@@ -258,12 +334,18 @@ void Spawn(EnemyBase enemy) => Injector.Inject(enemy, layer);   // BIS011: ... o
 runtime type. Types from other assemblies that reference BetterInjectionSystem are skipped as well: the compiler doesn't
 load their private fields, so their `[Inject]` fields can't be seen. The runtime check covers all of these.
 
+Fields marked with a [legacy inject attribute](#legacy-inject-attributes) listed in `bis.legacy_inject_attributes`
+count as `[Inject]` fields here, because the injector sets them while the fallback resolver is registered. Without the
+fallback resolver at runtime, injecting a target with only such fields throws all the same.
+
 ---
 
 ## Suppressions
 
 These remove compiler warnings that are wrong for `[Inject]` fields, because the injector assigns them through
-reflection. Together with BIS003 they mean an `[Inject]` field needs no initializer and gets no warnings.
+reflection. Together with BIS003 they mean an `[Inject]` field needs no initializer and gets no warnings. They apply
+to fields marked with a [legacy inject attribute](#legacy-inject-attributes) listed in `bis.legacy_inject_attributes`
+as well.
 
 ### BISS001: CS0649, field is never assigned
 

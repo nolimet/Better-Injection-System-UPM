@@ -16,7 +16,8 @@ injection.Dispose();                           // sets them back to null and rel
 ```
 
 - Every field marked `[Inject]` is set: public, private, `readonly` and inherited fields. Properties and methods are
-  never injected.
+  never injected. While a [fallback resolver](08-Fallback-Resolver.md#legacy-inject-attributes) is registered, fields
+  marked with one of its legacy inject attributes count as `[Inject]` fields too.
 - **Make them `readonly`, without an initializer.** Reflection can set `readonly` fields, and `readonly` stops the
   rest of your code from overwriting them (BIS012). An initializer such as `= null!` is an error (BIS003). The analyzer
   also suppresses the "never assigned" and "non-nullable uninitialized" compiler warnings on these fields.

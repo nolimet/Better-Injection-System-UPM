@@ -51,11 +51,11 @@ namespace BetterInjectionSystem.Analyzers
         public static readonly DiagnosticDescriptor InjectFieldMustNotBeAssignedRule = new(
             id: InjectFieldMustNotBeAssignedId,
             title: "Injected fields must not be assigned",
-            messageFormat: "'{0}' is an [Inject] field, only the injector may assign it",
+            messageFormat: "'{0}' is an [{1}] field, only the injector may assign it",
             category: InjectionCategory,
             defaultSeverity: DiagnosticSeverity.Error,
             isEnabledByDefault: true,
-            description: "Fields marked [Inject] are assigned by the injector. A value assigned in code, including an initializer such as '= null!', is overwritten on injection or hides a missing binding. The nullable and never-assigned warnings on these fields are already suppressed, so no initializer is needed.");
+            description: "Fields marked [Inject] are assigned by the injector. A value assigned in code, including an initializer such as '= null!', is overwritten on injection or hides a missing binding. The nullable and never-assigned warnings on these fields are already suppressed, so no initializer is needed. With bis.legacy_inject_attributes_apply_rules = true, fields marked with a legacy inject attribute listed in bis.legacy_inject_attributes are checked as well.");
 
         public static readonly DiagnosticDescriptor InstanceHandleDiscardedRule = new(
             id: InstanceHandleDiscardedId,
@@ -136,7 +136,7 @@ namespace BetterInjectionSystem.Analyzers
             category: InjectionCategory,
             defaultSeverity: DiagnosticSeverity.Error,
             isEnabledByDefault: true,
-            description: "The object passed to Inject has no [Inject] fields and can't be a derived type that has them: it is created right there, its type is sealed, or its type is private or internal and no derived type in this assembly declares [Inject] fields. Add an [Inject] field or remove the Inject call.");
+            description: "The object passed to Inject has no [Inject] fields and can't be a derived type that has them: it is created right there, its type is sealed, or its type is private or internal and no derived type in this assembly declares [Inject] fields. Add an [Inject] field or remove the Inject call. Fields marked with a legacy inject attribute listed in bis.legacy_inject_attributes count as [Inject] fields.");
 
         public static readonly DiagnosticDescriptor InjectionTargetMayHaveNoInjectFieldsRule = new(
             id: InjectionTargetMayHaveNoInjectFieldsId,
@@ -145,15 +145,15 @@ namespace BetterInjectionSystem.Analyzers
             category: InjectionCategory,
             defaultSeverity: DiagnosticSeverity.Info,
             isEnabledByDefault: true,
-            description: "The declared type of the object passed to Inject has no [Inject] fields. That is fine when the object at runtime is a derived type that declares them, otherwise Inject throws an InvalidInjectionTargetException.");
+            description: "The declared type of the object passed to Inject has no [Inject] fields. That is fine when the object at runtime is a derived type that declares them, otherwise Inject throws an InvalidInjectionTargetException. Fields marked with a legacy inject attribute listed in bis.legacy_inject_attributes count as [Inject] fields.");
 
         public static readonly DiagnosticDescriptor InjectFieldShouldBeReadonlyRule = new(
             id: InjectFieldShouldBeReadonlyId,
             title: "Injected fields should be readonly",
-            messageFormat: "'{0}' is an [Inject] field, make it readonly",
+            messageFormat: "'{0}' is an [{1}] field, make it readonly",
             category: InjectionCategory,
             defaultSeverity: DiagnosticSeverity.Warning,
             isEnabledByDefault: true,
-            description: "Fields marked [Inject] are only set by the injector, which can set readonly fields. Making them readonly lets the compiler reject any other write to them.");
+            description: "Fields marked [Inject] are only set by the injector, which can set readonly fields. Making them readonly lets the compiler reject any other write to them. With bis.legacy_inject_attributes_apply_rules = true, fields marked with a legacy inject attribute listed in bis.legacy_inject_attributes are checked as well.");
     }
 }

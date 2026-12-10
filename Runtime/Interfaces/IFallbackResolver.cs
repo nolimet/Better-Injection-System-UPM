@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using JetBrains.Annotations;
 
 namespace BetterInjectionSystem.Interfaces
@@ -48,5 +49,17 @@ namespace BetterInjectionSystem.Interfaces
         /// to <c>null</c> and its instance handles are extinguished. <see cref="Release"/> is not called for those.
         /// </summary>
         event Action<object> ForceReleased;
+
+        /// <summary>
+        /// Attributes of the old injection system that mark a field to inject, like <c>[Inject]</c> does. While this fallback resolver is registered, a field
+        /// marked with one of them is injected by <see cref="Injector.Inject{T}"/> and <see cref="Injector.DeferInjection{T}"/> as if it were marked <c>[Inject]</c>:
+        /// bindings first, then this fallback resolver. That way classes still written for the old system work without changing their attributes first.
+        /// <para>
+        /// Return an empty list when there are none. Read once by <see cref="Injector.RegisterFallbackResolver"/>, later changes to the list are not seen.
+        /// Only fields count, the attribute's own properties (an id, optional) are ignored. A warning is logged the first time a field is injected because of one of them.
+        /// </para>
+        /// </summary>
+        [NotNull, ItemNotNull]
+        IReadOnlyList<Type> LegacyInjectAttributes { get; }
     }
 }

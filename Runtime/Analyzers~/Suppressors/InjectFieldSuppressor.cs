@@ -24,8 +24,8 @@ namespace BetterInjectionSystem.Analyzers.Suppressors
 
         public override void ReportSuppressions(SuppressionAnalysisContext context)
         {
-            var injectAttribute = context.Compilation.GetTypeByMetadataName(InjectAttributeHelper.MetadataName);
-            if (injectAttribute is null) return;
+            var helper = InjectAttributeHelper.Create(context.Compilation, context.Options);
+            if (helper is null) return;
 
             foreach (var diagnostic in context.ReportedDiagnostics)
             {
@@ -38,14 +38,15 @@ namespace BetterInjectionSystem.Analyzers.Suppressors
                     .GetDeclaredSymbol(node, context.CancellationToken);
 
                 var descriptor = diagnostic.Id == NeverAssigned.SuppressedDiagnosticId ? NeverAssigned : NonNullableUninitialized;
-                if (IsInjectedField(symbol, diagnostic, injectAttribute))
+                if (IsInjectedField(symbol, diagnostic, helper.For(tree)))
                     context.ReportSuppression(Suppression.Create(descriptor, diagnostic));
             }
         }
 
-        private static bool IsInjectedField(ISymbol? symbol, Diagnostic diagnostic, INamedTypeSymbol injectAttribute)
+        /// <summary>Marked <c>[Inject]</c>, or with one of the legacy inject attributes configured for the file (<c>bis.legacy_inject_attributes</c>).</summary>
+        private static bool IsInjectedField(ISymbol? symbol, Diagnostic diagnostic, InjectAttributes attributes)
         {
-            if (symbol is IFieldSymbol field) return InjectAttributeHelper.HasInject(field, injectAttribute);
+            if (symbol is IFieldSymbol field) return attributes.IsInjected(field);
 
             // With an explicit constructor CS8618 is reported on that constructor, only the message names the field.
             if (symbol is IMethodSymbol { MethodKind: MethodKind.Constructor } constructor)
@@ -53,7 +54,7 @@ namespace BetterInjectionSystem.Analyzers.Suppressors
                 var message = diagnostic.GetMessage(CultureInfo.InvariantCulture);
                 foreach (var member in constructor.ContainingType.GetMembers())
                     if (member is IFieldSymbol candidate && message.Contains($"'{candidate.Name}'"))
-                        return InjectAttributeHelper.HasInject(candidate, injectAttribute);
+                        return attributes.IsInjected(candidate);
             }
 
             return false;

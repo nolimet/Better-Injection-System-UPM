@@ -53,7 +53,7 @@ var score = handle.GetInstance();
 Every call returns a handle. Disposing the handle undoes what the call did: an injection handle clears the injected
 fields, a map handle removes its bindings, a layer handle disposes the layer with everything in it.
 
-**How it works**: the [explainers in `Documentation/`](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.1/Documentation~/README.md) go through the mental model behind the
+**How it works**: the [explainers in `Documentation/`](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.2/Documentation~/README.md) go through the mental model behind the
 system (layers, maps, lifetimes, handles, deferred injection, the fallback resolver, Unity patterns) and the mistakes
 that come up most, written for people and AI agents new to the code. The Unity package and the Unity export ship them
 in a `Documentation~` folder, which Unity doesn't import.
@@ -189,6 +189,7 @@ public class LegacyBridge : IFallbackResolver
     public bool CanResolve(Type type) => OldLocator.Has(type);
     public object Resolve(Type type) => OldLocator.Get(type);
     public void Release(Type type, object instance) { }       // the injector no longer uses the instance
+    public IReadOnlyList<Type> LegacyInjectAttributes { get; } = new[] { typeof(OldSystem.InjectAttribute) };
 }
 
 using var fallback = Injector.RegisterFallbackResolver(new LegacyBridge());
@@ -224,12 +225,25 @@ using var fallback = Injector.RegisterFallbackResolver(new LegacyBridge());
   Registering the fallback resolver completes the pending injections that only waited for those types, and invokes their
   callbacks before `RegisterFallbackResolver` returns (or after the map registration it was called from).
 - **Cycle check.** Types resolved through the fallback resolver are not followed by the cycle check.
+- **Legacy inject attributes.** While the fallback resolver is registered, fields marked with one of its
+  `LegacyInjectAttributes` (the old system's own inject attribute) are injected as if they were marked `[Inject]`:
+  bindings first, then the fallback resolver, all or nothing with the other fields, followed by the cycle check. Only
+  fields count, the attribute's own settings are ignored. The list is read once by `RegisterFallbackResolver` (return
+  an empty list when there are none), which throws an `ArgumentException` when it is `null` or contains `null` or a
+  non-attribute type. A warning is logged the first time each field is injected because of one. Once the fallback
+  resolver is unregistered they no longer count: a target with only such fields throws an
+  `InvalidInjectionTargetException`, fields already injected from a binding keep their value, and pending deferred
+  injections stop waiting for them (completing, or failing when no field is left). The analyzer can't see which
+  fallback resolver is registered at runtime: list the same attributes in its `bis.legacy_inject_attributes` option
+  so it treats those fields like `[Inject]` fields (see [Legacy inject attributes](#legacy-inject-attributes)).
+  Without it they get the compiler's "never assigned" warning.
 - **Unregistering.** Disposing the handle, or `ClearRootLayer()`, releases everything resolved through the fallback
   resolver (calling `Release` for each instance), sets those fields to `null` and extinguishes their instance handles.
 - **Called under the container lock.** The fallback resolver's members must not call back into the injector.
   `ForceReleased` may be raised from any thread, also from within `Release`.
 - **Migrating.** The [Inspector window](#inspector-window)'s *Fallback resolver* tab lists every type that went through
-  the fallback resolver, the layers it was resolved on, what it supplied, and whether a layer binds the type yet.
+  the fallback resolver, the layers it was resolved on, what it supplied, and whether a layer binds the type yet, and
+  every field injected because of a legacy inject attribute.
 
 ### Handles and unwinding
 
@@ -264,7 +278,7 @@ Each failure has its own exception, documented on the method that throws it: `Re
 
 `BetterInjectionSystem.Analyzers` is a Roslyn analyzer that is shipped with the library. It reports mistakes in the
 editor and at build time, and removes compiler warnings that do not apply to injected fields. The
-[analyzer README](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.1/Documentation~/Analyzers.md) goes through every rule in depth, with examples, the cases
+[analyzer README](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.2/Documentation~/Analyzers.md) goes through every rule in depth, with examples, the cases
 each rule leaves to the runtime checks, and how to configure them.
 
 ### Rules
@@ -300,6 +314,34 @@ doesn't cover or that is suppressed.
 | **BISS002** | CS8618, non-nullable field is uninitialized | The injector sets the field, so no `= null!` is needed (which BIS003 would report anyway) |
 
 The rules are configured like any other analyzer, e.g. `dotnet_diagnostic.BIS005.severity = warning` in `.editorconfig`.
+
+### Legacy inject attributes
+
+The analyzer only knows `[Inject]` until it is told which legacy inject attributes the
+[fallback resolver](#fallback-resolver) lists in `LegacyInjectAttributes`, since that is only known at runtime. List
+them in an `.editorconfig` (or a `.globalconfig`):
+
+```ini
+[*.cs]
+bis.legacy_inject_attributes = Zenject.InjectAttribute, OldSystem.InjectAttribute
+# Optional, off by default: also check these fields with BIS003 and BIS012
+bis.legacy_inject_attributes_apply_rules = true
+```
+
+- **Treated like `[Inject]` fields.** BISS001 and BISS002 suppress the compiler warnings on fields marked with a listed
+  attribute (or one derived from it, as at runtime), and BIS010/BIS011 count them as injected fields.
+- **Rules are opt-in.** BIS003 and BIS012 only check them with `bis.legacy_inject_attributes_apply_rules = true`, so
+  code still written for the old system keeps building mid-migration. Their messages name the attribute
+  (`'_score' is an [OldInject] field, make it readonly`).
+- **Full metadata names**, separated by commas or semicolons, nested types with `+` (`OldSystem.Container+InjectAttribute`).
+  A name the compilation can't find (a typo, an unreferenced or ambiguous type) is ignored without a warning.
+- **Keep it in sync by hand.** The analyzer can't compare the option with `LegacyInjectAttributes`; an attribute
+  listed only in the option silences the warnings on fields the injector never sets.
+- **Unity** doesn't read `.editorconfig`: put the options with `is_global = true` in `Assets/Default.globalconfig`,
+  or in a `.globalconfig` next to an assembly definition, which replaces `Default.globalconfig` for that assembly.
+  [Sample 17](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.2/Samples~/17_Fallback_Resolver/README.md) ships one.
+
+The [analyzer README](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.2/Documentation~/Analyzers.md#legacy-inject-attributes) has the details.
 
 ## Unity
 
@@ -361,9 +403,9 @@ package from tarball...** installs it.
   The same documentation is on the [wiki](https://github.com/nolimet/Better-Injection-System-UPM/wiki) of the public
   repository, one page per file, updated with every release. **Changelog** opens the version's release notes.
   `README.md` and `Documentation~/` (this README, the
-  [analyzer README](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.1/Documentation~/Analyzers.md) and the [explainers](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.1/Documentation~/README.md)) are in
+  [analyzer README](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.2/Documentation~/Analyzers.md) and the [explainers](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.2/Documentation~/README.md)) are in
   the package for offline reading, with their relative links turned into links to GitHub (the explainers keep their
-  links to each other). The [license](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.1/LICENSE.md) is shipped as `LICENSE.md`, and the **Licenses** link opens it on
+  links to each other). The [license](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.2/LICENSE.md) is shipped as `LICENSE.md`, and the **Licenses** link opens it on
   GitHub.
 
 Every file and folder gets a `.meta` file with a GUID derived from its path. Unity can't create `.meta` files in a
@@ -393,7 +435,8 @@ It has three tabs:
   type name in the window is a link that searches for it.
 - **Fallback resolver**: whether one is registered and its type, every type that went through it with the layers it
   was resolved on, the fields and handles it supplied, whether a layer binds the type yet, and what is left to do to
-  migrate the type away from it.
+  migrate the type away from it. It also lists its legacy inject attributes and every field injected because of one
+  (still to be marked `[Inject]`); the *Injections* tab flags those fields with the attribute.
 
 With **Auto refresh** on (the default) the window takes a new snapshot when something changed, checked every half
 second; with it off, the toolbar says when the snapshot is out of date and **Refresh** takes a new one.
@@ -413,41 +456,42 @@ out of date and lists no layers for fallback types.
 the sample up in a scene, the expected console output and a walkthrough of the code. Each sample is meant to be run on
 its own in an empty scene.
 
-1. [**Hello Injection**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.1/Samples~/01_Hello_Injection/README.md): a first map and injecting a
+1. [**Hello Injection**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.2/Samples~/01_Hello_Injection/README.md): a first map and injecting a
    `MonoBehaviour`.
-2. [**Alias Injection**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.1/Samples~/02_Alias_Injection/README.md): one instance injected as its
+2. [**Alias Injection**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.2/Samples~/02_Alias_Injection/README.md): one instance injected as its
    own type, its base class and its interface with `AsAll()`.
-3. [**Resolver**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.1/Samples~/03_Resolver/README.md): resolving a single value with
+3. [**Resolver**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.2/Samples~/03_Resolver/README.md): resolving a single value with
    `ResolveHandle`.
-4. [**Factory Usage**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.1/Samples~/04_Factory_Usage/README.md): factory bindings and transient
+4. [**Factory Usage**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.2/Samples~/04_Factory_Usage/README.md): factory bindings and transient
    instances.
-5. [**Lifetimes**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.1/Samples~/05_Lifetimes/README.md): singleton, transient and cached
+5. [**Lifetimes**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.2/Samples~/05_Lifetimes/README.md): singleton, transient and cached
    compared, resolved from a layer and from its child layer.
-6. [**Pooling**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.1/Samples~/06_Pooling/README.md): renting instances from a pool with
+6. [**Pooling**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.2/Samples~/06_Pooling/README.md): renting instances from a pool with
    `AsPooled(...).NonLazy()` and returning them by disposing the handle.
-7. [**Transient Disposal**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.1/Samples~/07_Transient_Disposal/README.md): an `IDisposable`
+7. [**Transient Disposal**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.2/Samples~/07_Transient_Disposal/README.md): an `IDisposable`
    transient is disposed when its handle or injection is released.
-8. [**Child Layers**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.1/Samples~/08_Child_Layers/README.md): a child layer overrides a binding
+8. [**Child Layers**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.2/Samples~/08_Child_Layers/README.md): a child layer overrides a binding
    of its parent and still shares the parent's other bindings.
-9. [**Scene Layer**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.1/Samples~/09_Scene_Layer/README.md): a `MonoBehaviour` map that creates a
+9. [**Scene Layer**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.2/Samples~/09_Scene_Layer/README.md): a `MonoBehaviour` map that creates a
    named layer per scene and removes it when the scene unloads.
-10. [**Layer Teardown**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.1/Samples~/10_Layer_Teardown/README.md): disposing a layer unwinds its
+10. [**Layer Teardown**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.2/Samples~/10_Layer_Teardown/README.md): disposing a layer unwinds its
     maps, resolved values and injected fields.
-11. [**Scene References**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.1/Samples~/11_Scene_References/README.md): binding scene objects and
+11. [**Scene References**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.2/Samples~/11_Scene_References/README.md): binding scene objects and
     `ScriptableObject`s from the inspector with `Bind(instance)`.
-12. [**Composing Maps**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.1/Samples~/12_Composing_Maps/README.md): `AsAll().Except<T>()`,
+12. [**Composing Maps**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.2/Samples~/12_Composing_Maps/README.md): `AsAll().Except<T>()`,
     `UnBind<T>()` in a derived map and a map that registers another map.
-13. [**All Or Nothing**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.1/Samples~/13_All_Or_Nothing/README.md): a failed injection leaves
+13. [**All Or Nothing**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.2/Samples~/13_All_Or_Nothing/README.md): a failed injection leaves
     every field untouched.
-14. [**Cyclic Dependency**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.1/Samples~/14_Cyclic_Dependency/README.md): a target whose
+14. [**Cyclic Dependency**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.2/Samples~/14_Cyclic_Dependency/README.md): a target whose
     `[Inject]` fields lead back to itself is rejected.
-15. [**Putting It Together**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.1/Samples~/15_Putting_It_Together/README.md): an application
+15. [**Putting It Together**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.2/Samples~/15_Putting_It_Together/README.md): an application
     layer, a level layer and a pooled enemy spawner in one scene.
-16. [**Deferred Injection**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.1/Samples~/16_Deferred_Injection/README.md): an object injected
+16. [**Deferred Injection**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.2/Samples~/16_Deferred_Injection/README.md): an object injected
     once its map is registered later, a cancelled and a failed deferred injection.
-17. [**Fallback Resolver**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.1/Samples~/17_Fallback_Resolver/README.md): an old service locator
-    plugged in as fallback resolver while migrating its services to maps.
+17. [**Fallback Resolver**](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.2/Samples~/17_Fallback_Resolver/README.md): an old service locator
+    plugged in as fallback resolver while migrating its services to maps, and a class still using the old inject
+    attribute.
 
 ## License
 
-BetterInjectionSystem is released under the [MIT License](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.1/LICENSE.md).
+BetterInjectionSystem is released under the [MIT License](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.2/LICENSE.md).

@@ -160,6 +160,48 @@ In Unity, a component's `Awake` can run before the `Awake` of the map component 
 A pooled instance goes back to the pool when its handle is released and may be handed to someone else. A transient is
 disposed. Don't keep references to them past the handle.
 
+### Leaving the old inject attribute on migrated classes
+
+The fallback resolver's [legacy inject attributes](08-Fallback-Resolver.md#legacy-inject-attributes) only count
+while it is registered. A class still marked with the old attribute loses its injection as soon as the fallback
+resolver is unregistered: its fields stay `null`, or `Inject` throws an `InvalidInjectionTargetException` when it has
+no `[Inject]` field.
+
+```csharp
+public class ScoreLogger
+{
+    [OldSystem.Inject] private readonly ScoreService _score;  // wrong: only injected while the fallback resolver is registered
+    [Inject] private readonly ScoreService _score;            // right
+}
+```
+
+The warning logged the first time such a field is injected, and the inspector's *Fallback resolver* tab, list the
+fields still to change.
+
+### Silencing the warnings on legacy inject fields by hand
+
+A field marked with a legacy inject attribute gets the compiler's "never assigned" warning (CS0649) unless the analyzer
+knows the attribute. Don't hide it with `#pragma` or `= null!`; list the attribute in the
+[analyzer option](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.2/Documentation~/Analyzers.md#legacy-inject-attributes), with the same attributes as
+`LegacyInjectAttributes`:
+
+```csharp
+#pragma warning disable CS0649                              // wrong: hides it for every field, also ones nothing injects
+[OldSystem.Inject] private readonly ScoreService _score;
+```
+
+```ini
+# wrong: short names, a dot before a nested type, or an .editorconfig in Unity are all silently ignored
+bis.legacy_inject_attributes = Inject, OldSystem.Container.InjectAttribute
+
+# right: full metadata names (`+` before a nested type), in a .globalconfig in Unity
+is_global = true
+bis.legacy_inject_attributes = OldSystem.InjectAttribute, OldSystem.Container+InjectAttribute
+```
+
+A name the compilation can't find is ignored without a warning, so if the warnings stay, check the name. And don't
+list an attribute the registered fallback resolver doesn't list: the warnings go away, but nothing sets those fields.
+
 ### Expecting a later binding to replace a fallback type
 
 Once a type has been resolved through the [fallback resolver](08-Fallback-Resolver.md), it keeps coming from there,

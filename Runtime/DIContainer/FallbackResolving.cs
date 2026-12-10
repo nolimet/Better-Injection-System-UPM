@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.ExceptionServices;
 using BetterInjectionSystem.Data;
 using BetterInjectionSystem.Data.Handles;
@@ -27,12 +28,16 @@ namespace BetterInjectionSystem
                 if (Fallback != null)
                     throw new InvalidOperationException($"A fallback resolver ({Fallback.Resolver.GetType().FullName}) is already registered, dispose its handle before registering another one");
 
+                var injectAttributes = InjectAttributeSet.FromResolver(resolver);
                 handle = new FallbackResolverHandle(ReleaseFallbackResolver);
-                var context = new FallbackContext(resolver, handle, OnFallbackForceReleased);
+                var context = new FallbackContext(resolver, injectAttributes, handle, OnFallbackForceReleased);
                 resolver.ForceReleased += context.ForceReleasedHandler;
                 Fallback = context;
                 MarkChanged();
                 ClearBindingCycleResults();
+
+                //Fields with a legacy attribute are injectable from now on, so the cached fields and what pending injections wait for are outdated
+                if (injectAttributes.HasLegacyAttributes) ObjectResolver.OnInjectAttributesChanged();
 
                 //Pending deferred injections waiting for a type only the fallback has can be completed now
                 var injectedHandles = new List<DeferredInjectionHandle>();
@@ -106,6 +111,20 @@ namespace BetterInjectionSystem
             }
         }
 
+        /// <summary>
+        /// <paramref name="field"/> was injected because of the legacy attribute <paramref name="legacyAttribute"/> of the fallback resolver.
+        /// Logs a warning the first time, so it's visible which fields still have to be marked <c>[Inject]</c>. Called under the lock.
+        /// </summary>
+        internal void OnLegacyFieldInjected(FieldInfo field, Type legacyAttribute)
+        {
+            var fallback = Fallback;
+            if (fallback == null || fallback.LegacyInjectedFields.ContainsKey(field)) return;
+
+            fallback.LegacyInjectedFields.Add(field, legacyAttribute);
+            UnityEngine.Debug.LogWarning($"{field.DeclaringType?.FullName}.{field.Name} was injected because it is marked with the legacy attribute {legacyAttribute.FullName} " +
+                           $"of the fallback resolver {fallback.Resolver.GetType().FullName}. Mark it [Inject], it is no longer injected once the fallback resolver is unregistered.");
+        }
+
         /// <summary>Remembers which layer <paramref name="type"/> was resolved through the fallback on, for the inspector. Removed in builds without diagnostics.</summary>
         [Conditional(DiagnosticsSymbolEditor)]
         [Conditional(DiagnosticsSymbolDevelopmentBuild)]
@@ -142,6 +161,8 @@ namespace BetterInjectionSystem
 
         private void ReleaseFallbackResolver(FallbackResolverHandle handle)
         {
+            List<Exception> exceptions = null;
+            DeferredInjectionHandle[] callbacksToInvoke = null;
             lock (SyncLock)
             {
                 var context = Fallback;
@@ -151,7 +172,6 @@ namespace BetterInjectionSystem
                 MarkChanged();
                 context.Resolver.ForceReleased -= context.ForceReleasedHandler;
 
-                List<Exception> exceptions = null;
                 try
                 {
                     //Released like a map releases its bindings: the fallback resolver is told about each instance, the fields holding them are cleared
@@ -165,12 +185,30 @@ namespace BetterInjectionSystem
                     Fallback = null;
                     ((IInternalInjectionHandle)handle).InternalDispose();
                     ClearBindingCycleResults();
-                }
 
-                if (exceptions == null) return;
-                if (exceptions.Count == 1) ExceptionDispatchInfo.Capture(exceptions[0]).Throw();
-                throw new AggregateException(exceptions);
+                    //Fields with a legacy attribute are no longer injectable: a pending injection may no longer wait for one, or have no fields left at all
+                    if (context.InjectAttributes.HasLegacyAttributes)
+                    {
+                        ObjectResolver.OnInjectAttributesChanged();
+
+                        var injectedHandles = new List<DeferredInjectionHandle>();
+                        RootLayer?.ProcessDeferredHandlesRecursive(injectedHandles, null);
+
+                        //Unregistered from within a map registration, its callbacks are invoked once the outermost registration has released the lock
+                        if (_mapRegistrationDepth > 0) _injectedDeferredHandles.AddRange(injectedHandles);
+                        else if (injectedHandles.Count > 0) callbacksToInvoke = injectedHandles.ToArray();
+                    }
+                }
             }
+
+            //Outside the lock, so a callback can safely register maps, inject or dispose handles
+            if (callbacksToInvoke != null)
+                foreach (var deferredHandle in callbacksToInvoke)
+                    deferredHandle.InvokeCallback();
+
+            if (exceptions == null) return;
+            if (exceptions.Count == 1) ExceptionDispatchInfo.Capture(exceptions[0]).Throw();
+            throw new AggregateException(exceptions);
 
             static void Run(Action release, ref List<Exception> exceptions)
             {

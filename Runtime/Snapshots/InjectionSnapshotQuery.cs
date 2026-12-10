@@ -122,6 +122,12 @@ namespace BetterInjectionSystem.Snapshots
         public IEnumerable<SnapshotInjectedField> FallbackFields([NotNull] Type type) =>
             Snapshot.InjectedTargets.SelectMany(x => x.Fields).Where(x => x.IsFallback && x.RequestedType == type);
 
+        /// <summary>The currently injected fields that are the field <paramref name="legacyField"/> describes, injected because of its legacy attribute.</summary>
+        [NotNull]
+        public IEnumerable<SnapshotInjectedField> LegacyFieldInjections([NotNull] SnapshotLegacyField legacyField) =>
+            Snapshot.InjectedTargets.SelectMany(x => x.Fields)
+                .Where(x => x.IsLegacy && x.DeclaringType == legacyField.DeclaringType && x.FieldName == legacyField.FieldName);
+
         /// <summary>The instance handles of type <paramref name="type"/> resolved through the fallback resolver.</summary>
         [NotNull]
         public IEnumerable<SnapshotInstanceHandle> FallbackHandles([NotNull] Type type) => Snapshot.InstanceHandles.Where(x => x.IsFallback && x.RequestedType == type);

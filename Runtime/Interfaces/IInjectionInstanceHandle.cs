@@ -43,6 +43,9 @@ namespace BetterInjectionSystem.Interfaces
 
         /// <summary>The instance the field was set to by the injection, <c>null</c> once the handle is released. Only for diagnostics, compared with <see cref="Instance"/>.</summary>
         object InjectedInstance { get; }
+
+        /// <summary>The legacy attribute of the fallback resolver the field was injected because of, <c>null</c> when it is marked <c>[Inject]</c>. Only for diagnostics.</summary>
+        Type LegacyAttribute { get; }
     }
 
     internal interface IInternalInjectionLayerHandle : IInjectionMapHandle, IInternalInjectionHandle

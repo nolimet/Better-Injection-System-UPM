@@ -53,5 +53,26 @@ namespace BetterInjectionSystem
         [Conditional(DiagnosticsSymbolDebug)]
         [Conditional(DiagnosticsSymbolOptIn)]
         internal void MarkChanged() => Interlocked.Increment(ref _version);
+
+        /// <summary>
+        /// Whether this build of the library keeps the diagnostics writes (see <see cref="DiagnosticsSymbolEditor"/>). Lets tests of the inspector data tell a
+        /// build without diagnostics apart from a broken one.
+        /// </summary>
+        internal static bool DiagnosticsCompiledIn { get; } = DetectDiagnostics();
+
+        private static bool DetectDiagnostics()
+        {
+            var compiledIn = false;
+            SetWhenDiagnosticsCompiledIn(ref compiledIn);
+            return compiledIn;
+        }
+
+        //Same conditions as MarkChanged, so the call is removed exactly when the diagnostics writes are
+        [Conditional(DiagnosticsSymbolEditor)]
+        [Conditional(DiagnosticsSymbolDevelopmentBuild)]
+        [Conditional(DiagnosticsSymbolDebug)]
+        [Conditional(DiagnosticsSymbolOptIn)]
+        // ReSharper disable once RedundantAssignment, only written: a [Conditional] method can't have an out parameter
+        private static void SetWhenDiagnosticsCompiledIn(ref bool compiledIn) => compiledIn = true;
     }
 }

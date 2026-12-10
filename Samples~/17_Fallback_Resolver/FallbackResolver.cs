@@ -9,6 +9,7 @@ namespace BetterInjectionSystem.Samples.Unity._17_Fallback_Resolver
         private IInjectionMapHandle _scoreMapHandle;
         private IInjectionMapHandle _audioMapHandle;
         private IInjectedObjectHandle _hudHandle;
+        private IInjectedObjectHandle _loggerHandle;
 
         private void Start()
         {
@@ -24,6 +25,11 @@ namespace BetterInjectionSystem.Samples.Unity._17_Fallback_Resolver
             var hud = new ScoreHud();
             _hudHandle = Injector.Inject(hud, root);
             hud.AddPoints(10);
+
+            // ScoreLogger still uses the old [OldInject] attribute, LegacyBridge lists it, so its field is injected all the same (logs a warning)
+            var logger = new ScoreLogger();
+            _loggerHandle = Injector.Inject(logger, root);
+            logger.LogScore();
 
             // Binding the replacement doesn't switch over yet: IAudioPlayer was resolved through the old locator before,
             // so it keeps coming from there and every instance in use stays the same (logs a warning)
@@ -46,6 +52,7 @@ namespace BetterInjectionSystem.Samples.Unity._17_Fallback_Resolver
 
         private void OnDestroy()
         {
+            _loggerHandle.Dispose();
             _hudHandle.Dispose();
             _audioMapHandle.Dispose();
             _scoreMapHandle.Dispose();
