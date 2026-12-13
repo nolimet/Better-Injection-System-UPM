@@ -46,8 +46,11 @@ namespace BetterInjectionSystem.Data
 
             AddedBaseType = true;
 
+            //Interfaces from the .NET SDK (IDisposable, IEquatable<T>, IEnumerable<T>...) are left out: they describe what a type can do,
+            //not a service to inject, and every other type implements them too. As<T>() still adds one explicitly.
             foreach (var type in targetType.GetInterfaces())
-                Types.Add(type);
+                if (!type.IsDotNetSdkType())
+                    Types.Add(type);
 
             foreach (var type in targetType.GetBaseTypes())
                 Types.Add(type);

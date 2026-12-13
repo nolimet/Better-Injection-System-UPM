@@ -23,6 +23,10 @@ var mapHandle = Injector.RegisterMap<GameMap>(layer);    // or RegisterMap(new G
 - Registering validates the map: it needs at least one binding, and every binding needs a lifetime. If anything fails,
   `Deconstruct` is called and nothing stays registered. Several failures are thrown together in an `AggregateException`.
 - A map may register other maps from `Construct` (`Injector.RegisterMap(...)`), for example a base map plus extras.
+- One map instance is registered once at a time. Registering it again while its handle is alive (on any layer), or
+  from its own `Construct`, throws a `MapAlreadyRegisteredException` before `Construct` runs. Dispose the handle first,
+  or register a new instance. A second instance of the same map type on the same layer is allowed but logs a warning,
+  because its bindings replace the first one's (see [Two bindings for one type](#two-bindings-for-one-type-on-one-layer)).
 - `UnBind<T>()` removes a binding added earlier in the same `Construct`, which is useful in a derived map that overrides
   `Construct` and calls the base first.
 - Write one class per map, with its settings in its constructor or fields. Don't build maps from delegates (a generic
@@ -95,15 +99,39 @@ By default a binding is only resolvable as its own type.
 |---|---|
 | `Bind<Foo>()` | `Foo` |
 | `.As<IFoo>()`, `.As<IFoo, FooBase>()` (up to four), `.As(params Type[])` | `Foo` plus the listed types |
-| `.AsAll()` | `Foo` plus every base class and interface except `object` |
-| `.AsAll().Except<IDisposable>()` | as `AsAll()`, without the excluded types |
+| `.AsAll()` | `Foo` plus every base class and interface, except `object` and interfaces from the .NET SDK |
+| `.AsAll().Except<IFoo>()` | as `AsAll()`, without the excluded types |
 
 The aliases come before the lifetime: `Bind<Foo>().As<IFoo>().AsSingleton()`. An alias must be a base class or
 interface of the bound type, otherwise it throws an `InvalidArgumentTypeException`, and the analyzer reports it while
 you type (BIS001, BIS002). `As<object>()` throws. All aliases share the binding, so with `AsSingleton()`,
 `Resolve<Foo>()` and `Resolve<IFoo>()` return the same instance.
 
-If two bindings on the same layer claim the same type (for example two `AsAll()` bindings that share an interface),
-the one registered last wins. Don't rely on this. Use `Except<T>()` or a child layer to make the choice explicit.
+`AsAll()` skips interfaces from the .NET SDK, those defined in a `System`, `System.*`, `Microsoft.*`, `mscorlib` or
+`netstandard` assembly: `IDisposable`, `IEquatable<T>`, `IComparable<T>`, `IEnumerable<T>` and so on. Nearly every type
+implements some of them, so as aliases they would only collide, and nobody injects "something disposable". Your own
+interfaces that extend them (`IAudio : IDisposable`) are added, and so are .NET SDK base classes (`EventArgs`). When you
+do want one, add it explicitly: `Bind<Foo>().As<IDisposable>().AsAll()`. `Except<IDisposable>()` after `AsAll()` is
+still valid, but has nothing to remove.
+
+## Two bindings for one type on one layer
+
+If two bindings on the same layer claim the same type (for example two `AsAll()` bindings that share an interface, or a
+second instance of the same map), the one registered last wins. Don't rely on this. The registration logs a warning
+that lists every type the new map binds again and which map bound it before:
+
+```
+Map Game.AudioMap on layer 'root' binds types that are already bound on that layer: Game.IAudio (bound by map
+Game.MusicMap). The binding registered last wins. ...
+```
+
+Binding the same type twice in one map is reported the same way ("bound by an earlier binding in the same map"). A type
+both bindings only reach as an alias from the .NET SDK or Unity (`EventArgs`, `MonoBehaviour`, `Component`,
+`UnityEngine.Object`...) is left out: two `MonoBehaviour`s bound with `AsAll()` aren't a conflict. A type either binding
+binds directly (`Bind<Camera>()` twice) is always reported. Overriding a parent layer's binding from a child layer logs
+nothing.
+
+Fix it with `Except<T>()` to leave the shared type out of one `AsAll()`, `As<T>()` instead of `AsAll()` to list only
+what you mean, or a child layer when the override is intended.
 
 Next: [Lifetimes and ownership](04-Lifetimes-And-Ownership.md).

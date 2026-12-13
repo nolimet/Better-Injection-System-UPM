@@ -1,5 +1,6 @@
-﻿using UnityEngine.UIElements;
+﻿using BetterInjectionSystem.Editor.Views.Elements;
 using BetterInjectionSystem.Snapshots;
+using UnityEngine.UIElements;
 
 namespace BetterInjectionSystem.Editor.Views.Tabs
 {
@@ -12,6 +13,9 @@ namespace BetterInjectionSystem.Editor.Views.Tabs
         public const string DetailsUssClassName = "bis-details";
 
         protected readonly IInspectorNavigator Navigator;
+
+        /// <summary>How many rows each of this tab's <see cref="CappedList"/>s shows, kept across snapshots.</summary>
+        protected readonly ListPages Pages = new();
 
         protected InspectorTab(string label, IInspectorNavigator navigator) : base(label)
         {

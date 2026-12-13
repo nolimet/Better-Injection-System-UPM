@@ -34,10 +34,13 @@ namespace BetterInjectionSystem.Interfaces
     public interface IBinding<T, out TBinding, out TAllBinding> where T : class where TBinding : IBinding<T, TBinding, TAllBinding> where TAllBinding : TBinding
     {
         /// <summary>
-        /// Registers all base classes (excluding <see cref="object"/>) and all implemented interfaces of <typeparamref name="T"/> as aliases.
+        /// Registers all base classes (excluding <see cref="object"/>) and all implemented interfaces of <typeparamref name="T"/> as aliases,
+        /// except interfaces from the .NET SDK (<see cref="IDisposable"/>, <c>IEquatable&lt;T&gt;</c>, <c>IEnumerable&lt;T&gt;</c> and every other
+        /// interface defined in a <c>System</c>, <c>System.*</c>, <c>Microsoft.*</c>, <c>mscorlib</c> or <c>netstandard</c> assembly).
         /// </summary>
         /// <remarks>
         /// Without this call a binding is only resolvable as <typeparamref name="T"/> itself (plus any types added with <c>As</c>).
+        /// A .NET SDK interface can still be added explicitly with <c>As</c>; base classes from the .NET SDK are kept.
         /// Chain <c>Except</c> afterwards to remove specific aliases. Calling it more than once has no additional effect.
         /// </remarks>
         /// <returns>The binding instance for fluent chaining, with <c>Except</c> available.</returns>

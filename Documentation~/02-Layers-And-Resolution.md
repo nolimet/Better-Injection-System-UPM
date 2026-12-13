@@ -19,7 +19,9 @@ A parent never sees its children's bindings. Resolving `IAudio` from `root` abov
 
 The table is rebuilt whenever a map is registered or removed on the layer or one of its ancestors. So a map registered
 on the root later still reaches every existing child, and removing a child's override makes the parent's binding
-visible again.
+visible again. Each layer's maps are replayed in registration order, so when two maps on the *same* layer bind one type,
+the one registered last wins, also after a rebuild, and a warning says so (see
+[Maps and bindings](03-Maps-And-Bindings.md#two-bindings-for-one-type-on-one-layer)).
 
 The lookup order when nothing in the table matches:
 

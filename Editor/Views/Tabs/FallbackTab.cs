@@ -81,7 +81,8 @@ namespace BetterInjectionSystem.Editor.Views.Tabs
                 new TypeLink(field.DeclaringType, Navigator),
                 new TextLabel("." + field.FieldName),
                 new Chip(InspectorText.AttributeName(field.Attribute), ChipKind.Warning, $"Marked {SnapshotTypeNames.Full(field.Attribute)} instead of [Inject]"),
-                new MutedLabel($"{SnapshotTypeNames.Short(field.FieldType)}, {InspectorText.Plural(query.LegacyFieldInjections(field).Count(), "injected object")}"))));
+                new MutedLabel($"{SnapshotTypeNames.Short(field.FieldType)}, {InspectorText.Plural(query.LegacyFieldInjections(field).Count(), "injected object")}")),
+                Pages, "legacy-fields"));
             return section;
         }
 
@@ -125,10 +126,11 @@ namespace BetterInjectionSystem.Editor.Views.Tabs
             section.Add(new CaptionRow("Next step", new TextLabel(NextStep(providers.Length > 0))));
 
             var targets = fields.Select(x => x.TargetId).Distinct().Select(query.GetTarget).Where(x => x != null).ToArray();
+            if (targets.Length > 0) section.Add(new CaptionRow("Injected into", InspectorText.Plural(targets.Length, "object")));
             section.Add(CappedList.Create(targets, target => new Line(
                 new LinkButton($"{SnapshotTypeNames.Short(target.TargetType)} #{target.Id}", () => Navigator.ShowTarget(target.Id)),
                 new MutedLabel("on"),
-                new LayerLink(target.LayerId, query, Navigator))));
+                new LayerLink(target.LayerId, query, Navigator)), Pages, "targets/" + SnapshotTypeNames.Full(entry.Type)));
             return section;
         }
 

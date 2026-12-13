@@ -114,6 +114,42 @@ container.Bind<FileSaveSystem>().AsSingleton();
 
 Add `.As<ISaveSystem>()` or `.AsAll()`.
 
+### Expecting `AsAll()` to register .NET SDK interfaces
+
+```csharp
+container.Bind<Connection>().AsAll().AsSingleton();   // Connection : IConnection, IDisposable
+[Inject] private readonly IDisposable _connection;      // fails: AsAll() skips IDisposable
+```
+
+`AsAll()` leaves out interfaces from the .NET SDK (`IDisposable`, `IEquatable<T>`, `IEnumerable<T>`...). Inject your
+own interface (`IConnection`), or add the SDK one explicitly: `.As<IDisposable>().AsAll()`.
+
+### Registering the same map instance twice
+
+```csharp
+var map = new WorldMap(settings);
+_first = Injector.RegisterMap(map, root);
+_second = Injector.RegisterMap(map, level);   // MapAlreadyRegisteredException: map is still registered
+```
+
+One instance would be constructed twice and deconstructed by both handles. Register a new instance per registration
+(`new WorldMap(settings)` again), or dispose the first handle before registering it again. For a map component that
+registers itself, register in `Awake` and dispose in `OnDestroy`; when you register in `OnEnable`, dispose in
+`OnDisable`.
+
+### Two maps binding the same type on one layer
+
+```csharp
+container.Bind<MusicPlayer>().AsAll().AsSingleton();    // in MusicMap,  MusicPlayer : IAudio
+container.Bind<EffectsPlayer>().AsAll().AsSingleton();  // in EffectsMap, EffectsPlayer : IAudio, same layer
+[Inject] private readonly IAudio _audio;                // whichever map was registered last, plus a warning
+```
+
+The warning lists the types bound twice. Leave the shared type out of one of them (`.AsAll().Except<IAudio>()`), list
+only what you mean with `As<T>()`, or register the overriding map on a child layer when the override is intended.
+Registering a second instance of the same map type on one layer does the same to every binding of the map, and logs its
+own warning.
+
 ### Dropping handles
 
 ```csharp
@@ -175,14 +211,14 @@ public class ScoreLogger
 }
 ```
 
-The warning logged the first time such a field is injected, and the inspector's *Fallback resolver* tab, list the
-fields still to change.
+The inspector's *Fallback resolver* tab lists the fields still to change. The console only gets one warning per
+registration of the fallback resolver, so don't expect a warning per field: open the tab (the link in that warning).
 
 ### Silencing the warnings on legacy inject fields by hand
 
 A field marked with a legacy inject attribute gets the compiler's "never assigned" warning (CS0649) unless the analyzer
 knows the attribute. Don't hide it with `#pragma` or `= null!`; list the attribute in the
-[analyzer option](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.2/Documentation~/Analyzers.md#legacy-inject-attributes), with the same attributes as
+[analyzer option](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.3/Documentation~/Analyzers.md#legacy-inject-attributes), with the same attributes as
 `LegacyInjectAttributes`:
 
 ```csharp

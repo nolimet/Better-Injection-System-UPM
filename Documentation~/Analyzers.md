@@ -3,7 +3,7 @@
 A Roslyn analyzer that ships with BetterInjectionSystem. It reports mistakes in the editor and at build time that would
 otherwise only show up at runtime, or not at all, and it removes compiler warnings that don't apply to injected fields.
 
-The [main README](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.2/README.md#analyzer-features) has the short overview. This page goes through every rule: what it
+The [main README](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.3/README.md#analyzer-features) has the short overview. This page goes through every rule: what it
 reports, why, an example that triggers it with the fix, and what it deliberately leaves to the runtime checks.
 
 - [Configuring severities](#configuring-severities)
@@ -46,7 +46,7 @@ dotnet_diagnostic.BIS005.severity = warning
 
 ## Legacy inject attributes
 
-A [fallback resolver](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.2/Documentation~/08-Fallback-Resolver.md#legacy-inject-attributes) can list the old injection
+A [fallback resolver](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.3/Documentation~/08-Fallback-Resolver.md#legacy-inject-attributes) can list the old injection
 system's inject attributes in `LegacyInjectAttributes`; while it is registered, the injector sets fields marked with
 them like `[Inject]` fields. The analyzer can't see which fallback resolver will be registered, so by default it only
 knows `[Inject]`: a legacy field gets CS0649 ("never assigned") or CS8618, and no rule looks at it. Tell the analyzer

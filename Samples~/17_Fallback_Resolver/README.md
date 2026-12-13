@@ -19,9 +19,8 @@ once, or when you want to resolve types the injector doesn't bind itself in your
 ## Expected output
 
 ```
-IAudioPlayer was resolved through the fallback resolver LegacyBridge on layer 'root'. ...   (warning)
+The fallback resolver ...LegacyBridge is in use: ...IAudioPlayer was resolved through it on layer 'root'. Open Window/Better Injection System/Inspector ...   (warning)
 [Legacy audio] Score is now 10
-...ScoreLogger._score was injected because it is marked with the legacy attribute ...OldInjectAttribute ...   (warning)
 Logged score: 10
 IAudioPlayer is bound on layer 'root', but was resolved through the fallback resolver ...    (warning)
 [Legacy audio] Resolved after binding the new player
@@ -30,7 +29,10 @@ HUD still has audio: False
 [New audio] Resolved after the old player was removed
 ```
 
-The warnings name the types with their full namespace.
+The warnings name the types with their full namespace. The first one is the only warning about what goes through the
+bridge: `ScoreLogger._score` (below) isn't logged. Click **Window/Better Injection System/Inspector** in it to open the
+inspector's *Fallback resolver* tab, which lists `IAudioPlayer`, `ScoreLogger._score` and everything else still to
+migrate.
 
 ## Walkthrough
 
@@ -42,11 +44,12 @@ The warnings name the types with their full namespace.
   `ForceReleased` is raised when the old locator removes a service itself.
 - **Bindings first:** injecting `ScoreHud` gets `ScoreService` from `ScoreMap`. Nothing binds `IAudioPlayer`, so it
   comes
-  from the bridge. The first time a type is resolved through the fallback resolver, a warning is logged, so you can see
-  what still has to be migrated.
+  from the bridge. The first time anything goes through the fallback resolver, one warning is logged that links to the
+  inspector, where you can see what still has to be migrated.
 - **The old attribute:** `ScoreLogger` hasn't been migrated: its field is still marked `[OldInject]`, the old
   system's attribute. `LegacyBridge` lists `OldInjectAttribute` in `LegacyInjectAttributes`, so while the bridge is
-  registered that field is injected like an `[Inject]` field (here from `ScoreMap`), and a warning names the field.
+  registered that field is injected like an `[Inject]` field (here from `ScoreMap`). It's listed in the inspector's
+  *Fallback resolver* tab; no warning is logged for it, the bridge already warned once.
   Replacing `[OldInject]` with `[Inject]` migrates it; once the bridge is unregistered, `[OldInject]` no longer counts.
 - **Telling the analyzer:** the analyzer can't see what `LegacyBridge` lists, so the sample's `.globalconfig` lists the
   same attribute in `bis.legacy_inject_attributes`. That treats `[OldInject]` fields like `[Inject]` fields: no

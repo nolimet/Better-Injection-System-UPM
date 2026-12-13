@@ -41,6 +41,6 @@ var profileMap = Injector.RegisterMap<ProfileMap>(root);
   injection stays pending.
 - An exception thrown by `callback` itself is logged, not sent to `onFailed`, because the injection did succeed.
 
-See the [Deferred Injection sample](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.2/Samples~/16_Deferred_Injection/README.md).
+See the [Deferred Injection sample](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.3/Samples~/16_Deferred_Injection/README.md).
 
 Next: [Handles and teardown](07-Handles-And-Teardown.md).

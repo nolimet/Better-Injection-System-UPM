@@ -208,7 +208,7 @@ namespace BetterInjectionSystem.Editor.Views.Tabs
                 new LifetimeChip(entry.Overridden),
                 new TextLabel(SnapshotTypeNames.Short(entry.Overridden.InstanceType)),
                 new MutedLabel("from"),
-                new LayerLink(entry.Overridden.OwnerLayerId, _query, Navigator))));
+                new LayerLink(entry.Overridden.OwnerLayerId, _query, Navigator)), Pages, $"overrides/{layer.Id}"));
         }
 
         private void AddResolvedTypes(SnapshotLayer layer)
@@ -241,7 +241,7 @@ namespace BetterInjectionSystem.Editor.Views.Tabs
                 if (fallbackTypes.Contains(entry.Type))
                     line.Add(new Chip("served by fallback", ChipKind.Fallback, "It went through the fallback resolver before, so the fallback resolver keeps supplying it while it is registered."));
                 return line;
-            }, "Nothing: no map on this layer or its ancestors binds anything."));
+            }, Pages, $"resolved/{layer.Id}", "Nothing: no map on this layer or its ancestors binds anything."));
         }
 
         private void AddPending(SnapshotLayer layer)
@@ -257,7 +257,7 @@ namespace BetterInjectionSystem.Editor.Views.Tabs
                 foreach (var type in entry.MissingTypes) line.Add(new Chip(SnapshotTypeNames.Short(type), ChipKind.Warning, SnapshotTypeNames.Full(type)));
                 if (entry.MissingTypes.Count == 0) line.Add(new MutedLabel("nothing the layer is missing; the fallback resolver may have to supply it"));
                 return line;
-            }));
+            }, Pages, $"pending/{layer.Id}"));
         }
 
         private void AddTargets(SnapshotLayer layer)
@@ -268,7 +268,7 @@ namespace BetterInjectionSystem.Editor.Views.Tabs
 
             section.Add(CappedList.Create(groups, group => new Line(
                 new LinkButton($"{SnapshotTypeNames.Short(group.Key)}  ×{group.Count()}", () => Navigator.ShowTarget(group.First().Id), SnapshotTypeNames.Full(group.Key)),
-                new MutedLabel(InspectorText.Plural(group.First().Fields.Count, "field"))), "None."));
+                new MutedLabel(InspectorText.Plural(group.First().Fields.Count, "field"))), Pages, $"targets/{layer.Id}", "None."));
         }
 
         private void AddInstanceHandles(SnapshotLayer layer)
@@ -281,7 +281,7 @@ namespace BetterInjectionSystem.Editor.Views.Tabs
             section.Add(CappedList.Create(handles, handle => new Line(
                 new TypeLink(handle.RequestedType, Navigator),
                 handle.IsFallback ? new Chip("fallback", ChipKind.Fallback) : new LifetimeChip(handle.BindType),
-                new MutedLabel(handle.IsResolved ? "instance created" : "GetInstance not called yet"))));
+                new MutedLabel(handle.IsResolved ? "instance created" : "GetInstance not called yet")), Pages, $"handles/{layer.Id}"));
         }
     }
 }

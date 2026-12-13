@@ -1,6 +1,7 @@
 ﻿using System;
 using BetterInjectionSystem.Editor.Views;
 using BetterInjectionSystem.Editor.Views.Tabs;
+using BetterInjectionSystem.Helpers;
 using BetterInjectionSystem.Snapshots;
 using UnityEditor;
 using UnityEditor.UIElements;
@@ -42,8 +43,22 @@ namespace BetterInjectionSystem.Editor.Inspector
         private ToolbarSearchField _search;
         private Label _status;
 
-        [MenuItem("Window/Better Injection System/Inspector")]
+        [MenuItem(InspectorLinks.MenuPath)]
         public static void Open() => GetWindow<InjectionInspectorWindow>("Injection Inspector");
+
+        /// <summary>
+        /// Opens the window on the tab a console link names (an <see cref="InspectorLinks"/> tab, see <see cref="InspectorConsoleLinks"/>).
+        /// An unknown tab only opens the window.
+        /// </summary>
+        internal static void OpenTab(string tab)
+        {
+            var window = GetWindow<InjectionInspectorWindow>("Injection Inspector");
+            if (tab != InspectorLinks.FallbackTab) return;
+
+            //A window that hasn't built its UI yet restores the active tab from this field in CreateGUI
+            window._activeTab = FallbackTab.TabLabel;
+            if (window._tabs != null) window._tabs.activeTab = window._fallbackTab;
+        }
 
         public void CreateGUI()
         {

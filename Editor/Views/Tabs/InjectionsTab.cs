@@ -22,6 +22,7 @@ namespace BetterInjectionSystem.Editor.Views.Tabs
         {
             Group,
             Target,
+            MoreTargets,
             HandleGroup,
             Handle
         }
@@ -90,6 +91,7 @@ namespace BetterInjectionSystem.Editor.Views.Tabs
 
             var targets = _query.FindTargets(_searchText).ToArray();
             var groups = targets.GroupBy(x => x.TargetType).OrderBy(x => SnapshotTypeNames.Short(x.Key)).ToArray();
+            var selectedTarget = _selectedTarget?.Target;
             foreach (var group in groups)
             {
                 var groupTargets = group.ToList();
@@ -102,7 +104,13 @@ namespace BetterInjectionSystem.Editor.Views.Tabs
                     Detail = $"×{groupTargets.Count}"
                 });
 
-                var children = groupTargets.Take(CappedList.MaxRows).Select(target => new TreeViewItemData<Item>(++id, Add(new Item
+                //Like the details lists, the tree only lists the first page of a type's objects, plus the selected one (picked from a later page of a
+                //list) so it can be selected. The rest are listed, a page at a time, in the details of the type, which the last item opens
+                var shown = groupTargets.Take(CappedList.PageSize).ToList();
+                var selected = selectedTarget == null ? null : groupTargets.Skip(CappedList.PageSize).FirstOrDefault(x => ReferenceEquals(x.Reference.Target, selectedTarget));
+                if (selected != null) shown.Add(selected);
+
+                var children = shown.Select(target => new TreeViewItemData<Item>(++id, Add(new Item
                 {
                     Kind = ItemKind.Target,
                     Target = target,
@@ -110,13 +118,22 @@ namespace BetterInjectionSystem.Editor.Views.Tabs
                     Name = $"#{target.Id}",
                     Detail = $"on {_query.LayerName(target.LayerId)}"
                 }))).ToList();
+                if (groupTargets.Count > shown.Count)
+                    children.Add(new TreeViewItemData<Item>(++id, Add(new Item
+                    {
+                        Kind = ItemKind.MoreTargets,
+                        Type = group.Key,
+                        GroupTargets = groupTargets,
+                        Name = $"+ {groupTargets.Count - shown.Count} more",
+                        Detail = "select to list them all"
+                    })));
                 roots.Add(new TreeViewItemData<Item>(++id, groupItem, children));
             }
 
             var handles = _query.Snapshot.InstanceHandles.Where(x => SnapshotTypeNames.Matches(x.RequestedType, _searchText)).ToArray();
             if (handles.Length > 0)
             {
-                var handleItems = handles.Take(CappedList.MaxRows).Select(handle => new TreeViewItemData<Item>(++id, Add(new Item
+                var handleItems = handles.Take(CappedList.PageSize).Select(handle => new TreeViewItemData<Item>(++id, Add(new Item
                 {
                     Kind = ItemKind.Handle,
                     Handle = handle,
@@ -182,6 +199,7 @@ namespace BetterInjectionSystem.Editor.Views.Tabs
                     ShowTarget(item.Target);
                     break;
                 case ItemKind.Group:
+                case ItemKind.MoreTargets:
                     _selectedTarget = null;
                     _selectedGroupType = item.Type;
                     ShowGroup(item);
@@ -227,7 +245,7 @@ namespace BetterInjectionSystem.Editor.Views.Tabs
                 new LinkButton($"#{target.Id}", () => Navigator.ShowTarget(target.Id)),
                 new MutedLabel("on"),
                 new LayerLink(target.LayerId, _query, Navigator),
-                new MutedLabel(target.WasDeferred ? "deferred" : string.Empty))));
+                new MutedLabel(target.WasDeferred ? "deferred" : string.Empty)), Pages, "group/" + SnapshotTypeNames.Full(group.Type)));
         }
 
         private void ShowTarget(SnapshotInjectedTarget target)

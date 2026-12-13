@@ -1,11 +1,15 @@
 # Better Injection System: how it works
 
 These pages explain how the injection system works and why, for people and AI agents working on code that uses it. The
-[main README](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.0/README.md) is the reference that lists every feature. These pages build the mental model behind it and
+[main README](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.3/README.md) is the reference that lists every feature. These pages build the mental model behind it and
 point out the mistakes that come up most.
 
 The Unity package ships these pages in its hidden `Documentation~` folder. Unity doesn't import folders ending in `~`,
 but they're on disk, so tools and agents that read the package source can find them.
+
+AI agents have shorter instructions of their own: [`AGENTS.md`](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.3/AGENTS.md) at the package root
+and task-focused [agent skills](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.3/README.md#agent-instructions-and-skills) (`Skills~/`), which **Window > Better
+Injection System > Install Agent Skills** copies into the project. They summarize these pages and link back to them.
 
 ## Read this first (especially as an AI agent)
 
@@ -50,7 +54,7 @@ here, and their habits often lead to wrong code. The rules that matter most:
 
 ## Further reading
 
-- [Main README](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.0/README.md): every feature and its exact behavior, including what throws.
-- [Analyzer rules](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.0/Documentation~/Analyzers.md): each BIS rule with examples.
-- [Samples](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.0/README.md#samples): one small Unity sample per feature, each with its own README.
+- [Main README](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.3/README.md): every feature and its exact behavior, including what throws.
+- [Analyzer rules](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.3/Documentation~/Analyzers.md): each BIS rule with examples.
+- [Samples](https://github.com/nolimet/Better-Injection-System-UPM/blob/v0.3.3/README.md#samples): one small Unity sample per feature, each with its own README.
 - The XML docs on `Injector` and `InjectionLayerManager` describe each method and its exceptions.

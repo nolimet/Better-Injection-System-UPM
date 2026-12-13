@@ -153,3 +153,9 @@
 .bis-chip--ok {
     background-color: var(--bis-chip-ok-color);
 }
+
+/* Paged lists: the line under a long list with how many rows are shown and the buttons to show more or fewer */
+
+.bis-capped-list__more {
+    margin-top: 2px;
+}

@@ -38,6 +38,12 @@ namespace BetterInjectionSystem.Data
         /// </summary>
         internal readonly Dictionary<Type, HashSet<Guid>> ResolvedTypeLayers = new();
 
+        /// <summary>
+        /// Whether the warning that the fallback resolver is in use has been logged. It is logged once per registration, for the first type resolved through it
+        /// or the first field injected because of a legacy attribute, whichever comes first; the inspector lists the rest.
+        /// </summary>
+        internal bool UsageWarned { get; set; }
+
         /// <summary>Types for which the warning that a layer binding was skipped has been logged.</summary>
         internal readonly HashSet<Type> OverrideWarnedTypes = new();
 

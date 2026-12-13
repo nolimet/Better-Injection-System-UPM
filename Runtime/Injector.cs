@@ -25,6 +25,16 @@ namespace BetterInjectionSystem
         /// <exception cref="InvalidOperationException">Thrown when the map defines no bindings.</exception>
         /// <exception cref="InvalidBindingException">Thrown when a binding in the map is invalid.</exception>
         /// <exception cref="AggregateException">Thrown when multiple exceptions occur during map construction or validation.</exception>
+        /// <exception cref="MapAlreadyRegisteredException">
+        /// Thrown when this <paramref name="map"/> instance is already registered (on any layer) and its handle wasn't disposed, or when it
+        /// registers itself from its own <c>Construct</c>. Nothing is constructed. Registering another instance of the same map type on the
+        /// same layer is allowed, but logs a warning.
+        /// </exception>
+        /// <remarks>
+        /// When the map binds a type that a map on the same layer (or the map itself) already binds, the binding registered last wins and a
+        /// warning lists the types. Types the two bindings only share as an alias from the .NET SDK or Unity (<c>MonoBehaviour</c>,
+        /// <c>Component</c>...) are left out of that warning.
+        /// </remarks>
         [MustUseReturnValue]
         public static IInjectionMapHandle RegisterMap([NotNull] IInjectionMap map, [NotNull] IInjectionLayerHandle layerHandle) => Container.RegisterMap(map, layerHandle);
 
@@ -81,33 +91,35 @@ namespace BetterInjectionSystem
         public static IInjectedObjectHandle Inject<T>([NotNull] T target, [NotNull] IInjectionLayerHandle layer) where T : class => Container.ObjectResolver.Resolve(target, layer);
 
         /// <summary>
-        /// Injects the target like <see cref="Inject{T}"/> when every <see cref="Attributes.InjectAttribute"/> field can be resolved, otherwise waits until it can.
-        /// <para>
-        /// When the fields can be resolved right away, the target is injected and <paramref name="callback"/> is invoked before this method returns.
-        /// Otherwise the injection is kept pending on <paramref name="layer"/>, nothing is set on the target until every field can be resolved.
-        /// Each time a map is registered on <paramref name="layer"/> or one of its parents, the pending injection is checked again.
-        /// Once all fields can be resolved, the target is injected and <paramref name="callback"/> is invoked.
-        /// </para>
-        /// <para>
-        /// A pending callback is invoked after the map registration that completed the injection has finished, outside the container lock and on the thread that registered the map.
-        /// The callback may therefore register maps, inject other objects or dispose handles itself.
-        /// </para>
-        /// <para>
-        /// Failures never escape the map registration that completed the injection. When a binding fails to create its instance, for instance a throwing factory,
-        /// the target is left untouched, the returned handle is extinguished and the exception is passed to <paramref name="onFailed"/> instead of invoking <paramref name="callback"/>.
-        /// Without <paramref name="onFailed"/>, or when it throws, the exception is logged instead (<c>Debug.LogException</c> in Unity, the console in .NET).
-        /// An exception thrown by <paramref name="callback"/> itself means the injection did succeed, it skips <paramref name="onFailed"/> and is logged directly.
-        /// This also applies when the target is injected right away, so this method always returns the handle.
-        /// </para>
-        /// <para>
-        /// Disposing the returned handle cancels a pending injection, or releases the injected fields like a handle from <see cref="Inject{T}"/>.
-        /// Disposing <paramref name="layer"/> cancels a pending injection without invoking <paramref name="callback"/>.
-        /// </para>
-        /// <para>
-        /// Deferring a target that is already pending on <paramref name="layer"/> returns the existing handle, <paramref name="callback"/> of this call is not invoked.
-        /// <see cref="Inject{T}"/> on a pending target throws an <see cref="InjectionFailedException"/>, and the deferred injection stays pending.
-        /// </para>
+        /// Injects the target like <see cref="Inject{T}"/> when every <see cref="Attributes.InjectAttribute"/> field can be resolved,
+        /// otherwise keeps the injection pending on <paramref name="layer"/> until a registration makes that possible.
         /// </summary>
+        /// <remarks>
+        /// <list type="bullet">
+        /// <item><description>
+        /// <b>Resolvable now:</b> the target is injected and <paramref name="callback"/> is invoked before this method returns.
+        /// </description></item>
+        /// <item><description>
+        /// <b>Pending:</b> nothing is set on the target. Every map registered on <paramref name="layer"/> or one of its parents checks it again.
+        /// The registration that makes every field resolvable injects the target and, once it has finished, invokes <paramref name="callback"/>
+        /// outside the container lock on the registering thread, so the callback may register maps, inject or dispose handles itself.
+        /// </description></item>
+        /// <item><description>
+        /// <b>Failed:</b> when a binding fails to create its instance while a pending injection is completed, the target is left untouched,
+        /// the returned handle is extinguished and the exception goes to <paramref name="onFailed"/> (it is logged without one, or when it throws).
+        /// It never escapes the map registration. An exception thrown by <paramref name="callback"/> itself is logged and not passed to
+        /// <paramref name="onFailed"/>, the injection did succeed; that also holds when the target is injected right away.
+        /// </description></item>
+        /// <item><description>
+        /// <b>Cancelled:</b> disposing the returned handle or <paramref name="layer"/> while pending cancels the injection without invoking
+        /// <paramref name="callback"/>. Once injected, the handle releases the fields like one from <see cref="Inject{T}"/>.
+        /// </description></item>
+        /// <item><description>
+        /// <b>Already pending:</b> deferring the target again on <paramref name="layer"/> returns the existing handle and ignores the new
+        /// <paramref name="callback"/>. <see cref="Inject{T}"/> on it throws an <see cref="InjectionFailedException"/> and it stays pending.
+        /// </description></item>
+        /// </list>
+        /// </remarks>
         /// <typeparam name="T">The type of the target object into which dependencies will be injected. Must be a class type.</typeparam>
         /// <param name="target">The object instance into which dependencies will be injected. Cannot be null.</param>
         /// <param name="layer">The layer the dependencies are resolved from, and on which the injection waits when it cannot be completed yet. Cannot be null.</param>
@@ -130,7 +142,8 @@ namespace BetterInjectionSystem
         /// <see cref="ResolveHandle{T}"/>, <see cref="Inject{T}"/> and <see cref="DeferInjection{T}"/> first look for a binding in the layer and its parents.
         /// Only when there is none, <see cref="IFallbackResolver.CanResolve"/> is asked, and when it returns <c>true</c> the instance comes from <see cref="IFallbackResolver.Resolve"/>.
         /// A type that has been resolved through the fallback resolver once keeps resolving through it, also once a layer binds it, until the fallback resolver is unregistered
-        /// or no longer resolves it. A warning is logged the first time a type is resolved through it, and the first time a layer binding of such a type is skipped.
+        /// or no longer resolves it. One warning is logged per registration, the first time a type is resolved through it or a field is injected because of one of its legacy
+        /// attributes, pointing to the inspector window for the rest; and one per type the first time a layer binding of such a type is skipped.
         /// </para>
         /// <para>
         /// The fallback resolver owns the instances: the injector does not cache or dispose them, it calls <see cref="IFallbackResolver.Release"/> once for every
@@ -139,7 +152,7 @@ namespace BetterInjectionSystem
         /// </para>
         /// <para>
         /// While it is registered, fields marked with one of its <see cref="IFallbackResolver.LegacyInjectAttributes"/> are injected like <c>[Inject]</c> fields
-        /// (bindings first, then the fallback resolver). A warning is logged the first time a field is injected because of one. Once it is unregistered they are
+        /// (bindings first, then the fallback resolver). Such a field counts as using the fallback resolver for its one warning. Once it is unregistered they are
         /// no longer injected, fields already injected from a binding keep their value.
         /// </para>
         /// <para>

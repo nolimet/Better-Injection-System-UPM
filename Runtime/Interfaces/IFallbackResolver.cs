@@ -56,7 +56,7 @@ namespace BetterInjectionSystem.Interfaces
         /// bindings first, then this fallback resolver. That way classes still written for the old system work without changing their attributes first.
         /// <para>
         /// Return an empty list when there are none. Read once by <see cref="Injector.RegisterFallbackResolver"/>, later changes to the list are not seen.
-        /// Only fields count, the attribute's own properties (an id, optional) are ignored. A warning is logged the first time a field is injected because of one of them.
+        /// Only fields count, the attribute's own properties (an id, optional) are ignored. A field injected because of one of them counts as using this fallback resolver, see the warning described at <see cref="Injector.RegisterFallbackResolver"/>.
         /// </para>
         /// </summary>
         [NotNull, ItemNotNull]

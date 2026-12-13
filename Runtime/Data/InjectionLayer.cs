@@ -9,13 +9,16 @@ namespace BetterInjectionSystem.Data
     {
         public readonly Guid Id = Guid.NewGuid();
         public bool IsDisposed { get; private set; }
-        public IReadOnlyCollection<MapContext> Maps => _mapContexts.Values;
+        /// <summary>The maps registered on this layer, in registration order.</summary>
+        public IReadOnlyList<MapContext> Maps => _mapContexts;
 
         public readonly InjectionLayer Parent;
         public readonly HashSet<InjectionLayer> Children = new();
         public readonly string LayerName;
 
-        private readonly Dictionary<Guid, MapContext> _mapContexts = new();
+        //A list, not a dictionary: rebuilding the table replays the maps in registration order so the last registered binding keeps winning,
+        //a dictionary reuses the slot of a removed entry and would put a later map before an earlier one
+        private readonly List<MapContext> _mapContexts = new();
         private readonly Dictionary<Type, (Guid map, Guid binding)> _resolvedTypes = new();
         private readonly List<DeferredInjectionHandle> _deferredHandles = new();
 
@@ -104,7 +107,7 @@ namespace BetterInjectionSystem.Data
 
         public void AddMap(MapContext context, List<DeferredInjectionHandle> injectedHandles, Func<Type, bool> fallbackCanResolve)
         {
-            _mapContexts.Add(context.MapId, context);
+            _mapContexts.Add(context);
             AddBindingsFromMapContext(context);
             UpdateChildrenRecursive(Children);
 
@@ -139,7 +142,7 @@ namespace BetterInjectionSystem.Data
 
         public void RemoveMap(Guid mapId)
         {
-            _mapContexts.Remove(mapId);
+            _mapContexts.RemoveAll(context => context.MapId == mapId);
             RebuildResolvedTypes();
             UpdateChildrenRecursive(Children);
             return;
@@ -180,7 +183,7 @@ namespace BetterInjectionSystem.Data
                 if (layer.Parent != null)
                     AggregateParentBindings(layer.Parent);
 
-                foreach (var (_, mapContext) in layer._mapContexts) AddBindingsFromMapContext(mapContext);
+                foreach (var mapContext in layer._mapContexts) AddBindingsFromMapContext(mapContext);
             }
         }
 
@@ -190,7 +193,7 @@ namespace BetterInjectionSystem.Data
             IsDisposed = true;
 
             foreach (var childLayer in Children.ToArray()) childLayer.Dispose();
-            foreach (var map in _mapContexts.Values.ToArray()) map.MapHandle.Dispose();
+            foreach (var map in _mapContexts.ToArray()) map.MapHandle.Dispose();
             foreach (var injectionHandle in _deferredHandles.ToArray()) injectionHandle.Dispose();
 
             _mapContexts.Clear();

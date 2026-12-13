@@ -74,7 +74,8 @@ namespace BetterInjectionSystem
 
         /// <summary>
         /// Resolves <paramref name="type"/> through the fallback resolver, after <see cref="ResolvesThroughFallback"/> chose it.
-        /// Logs a warning the first time a type is resolved through it, and the first time it is resolved through it although <paramref name="layer"/> binds it.
+        /// Logs a warning the first time anything goes through the registered fallback resolver (see <see cref="WarnFallbackUsed"/>), and the first time a type is
+        /// resolved through it although <paramref name="layer"/> binds it.
         /// </summary>
         internal object ResolveFromFallback(InjectionLayer layer, Type type)
         {
@@ -98,8 +99,7 @@ namespace BetterInjectionSystem
                 {
                     //From now on it skips layer bindings, so a cycle check that went through a binding of this type is outdated
                     ClearBindingCycleResults();
-                    UnityEngine.Debug.LogWarning($"{type.FullName} was resolved through the fallback resolver {fallback.Resolver.GetType().FullName} on layer '{GetLayerName(layer)}'. " +
-                                   "It keeps resolving through the fallback resolver until it is unregistered, also once a layer binds it.");
+                    WarnFallbackUsed(fallback, $"{type.FullName} was resolved through it on layer '{GetLayerName(layer)}'");
                 }
                 else if (layer.CanResolve(type) && fallback.OverrideWarnedTypes.Add(type))
                 {
@@ -113,7 +113,8 @@ namespace BetterInjectionSystem
 
         /// <summary>
         /// <paramref name="field"/> was injected because of the legacy attribute <paramref name="legacyAttribute"/> of the fallback resolver.
-        /// Logs a warning the first time, so it's visible which fields still have to be marked <c>[Inject]</c>. Called under the lock.
+        /// Remembers it for the inspector, which lists the fields still to be marked <c>[Inject]</c>, and logs the warning of <see cref="WarnFallbackUsed"/>
+        /// when nothing went through the fallback resolver before. Called under the lock.
         /// </summary>
         internal void OnLegacyFieldInjected(FieldInfo field, Type legacyAttribute)
         {
@@ -121,8 +122,21 @@ namespace BetterInjectionSystem
             if (fallback == null || fallback.LegacyInjectedFields.ContainsKey(field)) return;
 
             fallback.LegacyInjectedFields.Add(field, legacyAttribute);
-            UnityEngine.Debug.LogWarning($"{field.DeclaringType?.FullName}.{field.Name} was injected because it is marked with the legacy attribute {legacyAttribute.FullName} " +
-                           $"of the fallback resolver {fallback.Resolver.GetType().FullName}. Mark it [Inject], it is no longer injected once the fallback resolver is unregistered.");
+            WarnFallbackUsed(fallback, $"{field.DeclaringType?.FullName}.{field.Name} was injected because it is marked with its legacy attribute {legacyAttribute.FullName}");
+        }
+
+        /// <summary>
+        /// Logs one warning per registration of a fallback resolver, the first time a type is resolved through it or a field is injected because of one of its
+        /// legacy attributes. <paramref name="first"/> says which. Everything after that is listed by the inspector's Fallback resolver tab instead of the console,
+        /// which a large project would otherwise flood with a warning per type and per field. Called under the lock.
+        /// </summary>
+        private static void WarnFallbackUsed(FallbackContext fallback, string first)
+        {
+            if (fallback.UsageWarned) return;
+
+            fallback.UsageWarned = true;
+            UnityEngine.Debug.LogWarning($"The fallback resolver {fallback.Resolver.GetType().FullName} is in use: {first}. Open {InspectorLinks.To(InspectorLinks.FallbackTab)} " +
+                           "(Fallback resolver tab) to see every type and legacy inject field that still depends on it. This is only logged once while it is registered.");
         }
 
         /// <summary>Remembers which layer <paramref name="type"/> was resolved through the fallback on, for the inspector. Removed in builds without diagnostics.</summary>
